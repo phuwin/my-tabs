@@ -115,7 +115,7 @@ You can change the key, the direction, the columns, the text size and the chord 
 
 1. Press **Share** on the song list.
 2. Select the songs. You can use the search field to find them.
-3. Press the **Share** button at the top. On a phone or a tablet, select an app, such as Google Drive. On a computer, the browser downloads a file.
+3. Press the **Share** button at the top. On a phone or a tablet, select an app, such as Google Drive. On a computer, select where to save the file.
 4. Send the file to your friend.
 5. Your friend opens My Tab, presses the up arrow button on the song list and selects the file. Your friend can select more than one file.
 
@@ -123,12 +123,22 @@ The file does not include your notes, unless you select **Include my notes**. It
 
 The file is a copy. If you change a song later, send a new file.
 
+To send songs to a person who does not use My Tab, select **Text files (.txt)**. The app makes one text file for each song. If you select more than one song, select one folder for all the files. The chords are in brackets before the words, in the key of the song:
+
+```text
+Minä [C]ja sinä
+```
+
+The up arrow button does not read text files. To add a text file to My Tab, copy its text and paste it into a new song.
+
 ## Back up your songs
 
 The songs stay in the browser. If you delete the browser data, you delete the songs.
 
-1. Press the down arrow button on the song list. The browser downloads a JSON file with your songs and set lists.
-2. Put the file in a safe place, such as Google Drive.
+1. Press the down arrow button on the song list. The app makes a JSON file with your songs and set lists.
+2. Select where to save the file. Use a safe place, such as Google Drive.
+
+Chrome and Edge ask where to save a file. Safari and Firefox use the download folder from their settings. To get the question in these browsers, change the download setting of the browser.
 
 To get the songs back, press the up arrow button and select the file. You can select more than one file at the same time. The backup does not include the changes that you make in the print preview.
 
@@ -142,7 +152,7 @@ You need Node.js. Run this command:
 node test.mjs
 ```
 
-The command tests the chord names, the key changes, the song text, the search, the shared files and the backup.
+The command tests the chord names, the key changes, the song text, the search, the shared files, the text files and the backup.
 
 ## Files
 

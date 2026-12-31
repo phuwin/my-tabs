@@ -113,6 +113,22 @@ const own = { columns: false, sections: false, zoom: 1.4, chords: 0.7, print: { 
 assert.deepEqual(file([s('a', 1, { look: own })])[0].look, own);
 assert.equal(m.readLook({ zoom: 1.4 }).chords, 1.4);
 assert.equal(file([s('a', 1, { notes: 'Capo 2' })])[0].notes, 'Capo 2');
+// Text files
+const txt = (text, extra) => m.songToText({ title: 'T', artist: '', notes: '', key: 'C', shift: 0, text, ...extra });
+assert.equal(txt('Minä [C]ja sinä'), 'T\n\nMinä [C]ja sinä\n');
+assert.equal(txt('     C\nMinä ja sinä'), 'T\n\nMinä [C]ja sinä\n'); // chords above the words
+assert.equal(txt('C       G\nHello world', { shift: 2 }), 'T\n\n[D]Hello wo[A]rld\n'); // the key on the screen
+assert.equal(txt('C    G\nHi'), 'T\n\n[C]Hi [G]\n'); // after the last word
+assert.equal(txt('[C]Hi[G]'), 'T\n\n[C]Hi[G]\n');
+assert.equal(txt('[Chorus]\nC  G - Am\n\nla la'), 'T\n\n[Chorus]\n[C] [G] - [Am]\n\nla la\n');
+assert.equal(txt('| C - G |\nLa la'), 'T\n\n| [C] - [G] |\nLa la\n');
+assert.equal(txt('Hi', { artist: 'Me', notes: 'Capo 2' }), 'T\nMe\n\nHi\n');
+assert.equal(m.songToText({ title: 'T', artist: 'Me', notes: 'Capo 2', key: '', shift: 0, text: 'Hi' }, true), 'T\nMe\n\nCapo 2\n\nHi\n');
+for (const text of ['G     C\nHello world', '[C]Hello [G/B]wor[Am7]ld', 'G  D  Em', '| G - D |\nLa la']) { // My Tab reads it back
+  const names = (t) => m.chordsIn(m.parseSong(t)).map((c) => c.raw).join(' ');
+  assert.equal(names(txt(text)), names(text), text);
+}
+
 // Songs for another person
 const noted = [s('a', 5, { notes: 'Secret' })];
 assert.ok(!m.shareFile(noted, false).includes('Secret'));

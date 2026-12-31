@@ -250,6 +250,26 @@ export function transpose(chord, shift, key) {
   return spellNote(chord.root + shift, key, true) + chord.quality + bass;
 }
 
+// ---------- Text file ----------
+
+// The song as plain text in the key of the song, with each chord in brackets before its word: "Minä [C]ja sinä".
+export function songToText(song, withNotes = false) {
+  const rows = readRows(song.text);
+  const key = shiftKey(parseKey(song.key) ?? guessKey(chordsIn(rows.map(toBlock))), song.shift);
+  const name = (p) => (p.chord ? `[${transpose(p.chord, song.shift, key)}]` : p.text);
+  const lines = rows.map(({ pieces, lyric, text }) => {
+    if (!pieces) return text;
+    const sorted = [...pieces].sort((a, b) => a.col - b.col);
+    const alone = sorted.map(name).join(' ');
+    if (!lyric.trim()) return alone;
+    if (!sorted.every((p) => p.chord)) return `${alone}\n${lyric}`; // bars and section names have no place in the words
+    const line = sorted.reduceRight((out, p) => out.slice(0, p.col).padEnd(p.col) + name(p) + out.slice(p.col), lyric);
+    return line.replace(/ {2,}/g, ' ').trim(); // wide gaps only made room for the chords
+  });
+  const head = [song.title, song.artist, withNotes && song.notes.trim() && `\n${song.notes.trim()}`].filter(Boolean);
+  return `${[...head, '', ...lines].join('\n').trimEnd()}\n`;
+}
+
 // ---------- Search ----------
 
 // Capitals, accents and punctuation make no difference: "dont" finds "Don't", and "mina" finds "Minä".

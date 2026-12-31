@@ -1,6 +1,6 @@
 import {
   readRows, toBlock, parseSong, chordsIn, guessKey, parseKey, keyName, shiftKey, transpose,
-  changeChords, findSongs, markMatches, readBackup, readSets, readLook, mergeSongs, shareFile, lacksNotes,
+  changeChords, findSongs, markMatches, readBackup, readSets, readLook, mergeSongs, shareFile, lacksNotes, songToText,
 } from './music.js';
 import { createSheet } from './sheet.js';
 
@@ -212,27 +212,60 @@ function songLink(s, href, { query, line, shift = s.shift } = {}) {
     el('span', {}, chords.length ? keyName(shiftKey(originalKey(s, chords), shift)) : ''));
 }
 
-// Returns false if the person closed the share sheet, or if it failed.
-async function sendFile(text, name) {
-  const file = new File([text], name, { type: 'application/json' });
-  // Tablets get the share sheet, which offers Google Drive. A Mac gets a download.
-  if (matchMedia('(pointer: coarse)').matches && navigator.canShare?.({ files: [file] })) {
+// Asks where the files go. Returns false if the person cancelled, or if it failed.
+async function sendFiles(files) {
+  try {
+    // Phones and tablets get the share sheet, which offers Google Drive.
+    if (matchMedia('(pointer: coarse)').matches && navigator.canShare?.({ files })) await navigator.share({ files });
+    else if (files.length === 1 && window.showSaveFilePicker) {
+      const [file] = files;
+      const type = { accept: { [file.type]: [file.name.slice(file.name.lastIndexOf('.'))] } };
+      await writeFile(await showSaveFilePicker({ suggestedName: file.name, types: [type] }), file);
+    } else if (files.length > 1 && window.showDirectoryPicker) {
+      const folder = await showDirectoryPicker({ mode: 'readwrite' }); // one question for all files
+      for (const file of files) await writeFile(await newFile(folder, file.name), file);
+    } else await download(files);
+    return true;
+  } catch (e) {
+    if (e.name !== 'AbortError') say('This failed. Not all files were saved or sent.');
+    return false;
+  }
+}
+
+async function writeFile(handle, file) {
+  const out = await handle.createWritable();
+  await out.write(file);
+  await out.close();
+}
+
+// The folder picker does not warn about a file with the same name, so this never writes over one.
+async function newFile(folder, name) {
+  const dot = name.lastIndexOf('.');
+  for (let n = 1; ; n++) {
+    const free = n === 1 ? name : `${name.slice(0, dot)} (${n})${name.slice(dot)}`;
     try {
-      await navigator.share({ files: [file] });
+      await folder.getFileHandle(free);
     } catch (e) {
-      if (e.name !== 'AbortError') say('Sharing failed. Nothing was sent.');
-      return false;
+      if (e.name === 'NotFoundError') return folder.getFileHandle(free, { create: true });
+      if (e.name !== 'TypeMismatchError') throw e; // that is a folder with this name
     }
-  } else {
+  }
+}
+
+// Safari and Firefox cannot open a save window from a page. Their own settings decide where a download goes.
+async function download(files) {
+  for (const [i, file] of files.entries()) {
+    if (i) await new Promise((done) => setTimeout(done, 300)); // a browser can drop downloads that start together
     const url = URL.createObjectURL(file);
     el('a', { href: url, download: file.name }).click();
     setTimeout(() => URL.revokeObjectURL(url), 10000);
   }
-  return true;
 }
 
+const jsonFile = (text, name) => new File([text], `${name}.json`, { type: 'application/json' });
+
 async function backUp() {
-  if (!await sendFile(toFile(songs, sets), 'my-tab-songs.json')) return;
+  if (!await sendFiles([jsonFile(toFile(songs, sets), 'my-tab-songs')])) return;
   localStorage.setItem(DIRTY, '');
   showList();
   say('Backup file created. Keep it in Google Drive.');
@@ -281,10 +314,22 @@ function showShare() {
   const results = el('div', {});
   const share = el('button', { className: 'main push', onclick: async () => {
     const chosen = list.filter((s) => picked.has(s.id));
-    const title = chosen[0].title.replace(/[^\p{L}\p{M}\p{N} -]/gu, '').trim().slice(0, 60);
-    const name = chosen.length === 1 && title ? title : `my-tab-${chosen.length}-songs`;
-    if (await sendFile(shareFile(chosen, notes.checked), `${name}.json`)) say('File created. Your friend opens it with Restore.');
+    if (asText.checked) {
+      const used = new Map(); // two songs can have the same title
+      const files = chosen.map((s) => {
+        const name = fileName(s), n = (used.get(name.toLowerCase()) ?? 0) + 1;
+        used.set(name.toLowerCase(), n);
+        // The mark at the start tells old text apps that this is UTF-8, so "ä" and "ồ" stay correct.
+        return new File(['\uFEFF', songToText(s, notes.checked)], `${name}${n > 1 ? ` (${n})` : ''}.txt`, { type: 'text/plain' });
+      });
+      if (await sendFiles(files)) say(`Text files created: ${files.length}`);
+      return;
+    }
+    const name = chosen.length === 1 ? fileName(chosen[0]) : `my-tab-${chosen.length}-songs`;
+    if (await sendFiles([jsonFile(shareFile(chosen, notes.checked), name)])) say('File created. Your friend opens it with Restore.');
   } });
+  const fileName = (s) => s.title.replace(/[^\p{L}\p{M}\p{N} -]/gu, '').replace(/ +/g, ' ').trim().slice(0, 60) || 'song';
+  const asText = el('input', { type: 'radio', name: 'format' });
   const all = el('button', { onclick: () => {
     const found = findSongs(list, query), clear = found.every(({ song }) => picked.has(song.id));
     for (const { song } of found) if (clear) picked.delete(song.id); else picked.add(song.id);
@@ -315,7 +360,10 @@ function showShare() {
   app.replaceChildren(
     el('div', { className: 'bar' }, el('button', { onclick: () => go('/') }, 'All songs'), share),
     searchField(query, (text) => { query = text; draw(); }),
-    el('div', { className: 'pick-options' }, all, el('label', { className: 'check' }, notes, 'Include my notes')),
+    el('div', { className: 'pick-options' }, all, el('label', { className: 'check' }, notes, 'Include my notes'),
+      el('div', { className: 'formats', role: 'radiogroup', 'aria-label': 'File type' },
+        el('label', { className: 'check' }, el('input', { type: 'radio', name: 'format', checked: true }), 'My Tab file'),
+        el('label', { className: 'check' }, asText, 'Text files (.txt)'))),
     results);
 }
 
