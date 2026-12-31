@@ -131,6 +131,8 @@ Minä [C]ja sinä
 
 The up arrow button does not read text files. To add a text file to My Tab, copy its text and paste it into a new song.
 
+![The Share page. Three songs have a check mark, and the file type is text.](screenshots/share.png)
+
 ## Back up your songs
 
 The songs stay in the browser. If you delete the browser data, you delete the songs.

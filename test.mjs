@@ -101,8 +101,6 @@ const merged = m.mergeSongs([s('a', 5), s('b', 1), s('mine', 1)], file([s('a', 3
 assert.deepEqual(merged.songs.map((x) => [x.id, x.updatedAt, !!x.deleted]),
   [['a', 5, false], ['b', 2, true], ['mine', 1, false], ['new', 1, false]]);
 assert.equal(merged.changed, 2);
-assert.equal(merged.unsaved, true);
-assert.equal(m.mergeSongs([], file([s('a', 1)])).unsaved, false);
 assert.equal(file([s('a', 1)])[0].artist, ''); // backup from before the artist field
 assert.equal(file([s('a', 1, { artist: 'Trad.' })])[0].artist, 'Trad.');
 assert.equal(file([s('a', 1)])[0].notes, '');
@@ -135,7 +133,7 @@ assert.ok(!m.shareFile(noted, false).includes('Secret'));
 assert.equal(m.readBackup(m.shareFile(noted, true))[0].notes, 'Secret');
 const shared = m.shareFile(noted, false);
 const received = m.mergeSongs([s('a', 1, { notes: 'Mine' })], m.readBackup(shared), m.lacksNotes(shared));
-assert.deepEqual([received.songs[0].updatedAt, received.songs[0].notes, received.unsaved], [5, 'Mine', true]); // the new song, with my notes
+assert.deepEqual([received.songs[0].updatedAt, received.songs[0].notes], [5, 'Mine']); // the new song, with my notes
 assert.equal(m.lacksNotes(m.shareFile(noted, true)), false);
 
 // Search

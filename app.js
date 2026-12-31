@@ -8,7 +8,7 @@ const app = document.getElementById('app');
 const statusBox = document.getElementById('status');
 
 // ponytail: localStorage holds about 5 MB, over a thousand songs. Move to IndexedDB if that fills up.
-const SONGS = 'my-tab-songs', DIRTY = 'my-tab-dirty', ZOOM = 'my-tab-zoom', NOTES = 'my-tab-notes-open', DARK = 'my-tab-dark', NO_BAR = 'my-tab-hide-controls', PAPER = 'my-tab-paper';
+const SONGS = 'my-tab-songs', ZOOM = 'my-tab-zoom', NOTES = 'my-tab-notes-open', DARK = 'my-tab-dark', NO_BAR = 'my-tab-hide-controls', PAPER = 'my-tab-paper';
 let { songs, sets } = load();
 
 function load() {
@@ -23,10 +23,9 @@ function load() {
   }
 }
 
-function store(next, dirty, nextSets = sets) {
+function store(next, nextSets = sets) {
   try {
     localStorage.setItem(SONGS, toFile(next, nextSets));
-    localStorage.setItem(DIRTY, dirty ? '1' : '');
   } catch {
     alert('This device has no space left for songs. The change is not saved. Back up now.');
     return false;
@@ -39,9 +38,9 @@ function store(next, dirty, nextSets = sets) {
 const toFile = (songs, sets) => JSON.stringify({ app: 'my-tab', songs, sets }, null, 1);
 const find = (id) => songs.find((s) => s.id === id && !s.deleted);
 const saveSong = (song) =>
-  store([...songs.filter((s) => s.id !== song.id), { ...song, updatedAt: Date.now() }], true);
+  store([...songs.filter((s) => s.id !== song.id), { ...song, updatedAt: Date.now() }]);
 const findSet = (id) => sets.find((s) => s.id === id && !s.deleted);
-const saveSet = (set) => store(songs, true, [...sets.filter((s) => s.id !== set.id), { ...set, updatedAt: Date.now() }]);
+const saveSet = (set) => store(songs, [...sets.filter((s) => s.id !== set.id), { ...set, updatedAt: Date.now() }]);
 const songsIn = (set) => set.songs.map(find).filter(Boolean); // without the songs that you deleted
 const shiftIn = (song, set) => set?.shifts[song.id] ?? song.shift; // a set list can have its own key for a song
 const setName = (set) => set.name.trim() || 'Set list';
@@ -186,7 +185,7 @@ function showList() {
       el('button', { className: 'main', onclick: () => go('/edit/new') }, 'Add song'),
       el('button', { onclick: () => go('/sets') }, 'Set lists'),
       el('button', { onclick: () => go('/share'), disabled: !list.length }, 'Share'),
-      el('span', { className: 'note push' }, localStorage.getItem(DIRTY) ? 'Changes since last backup' : ''),
+      el('span', { className: 'push' }),
       themeButton(),
       el('div', { className: 'joined' },
         setIcon(el('button', { className: 'icon', onclick: backUp, disabled: !songs.length }), SAVE, 'Back up'),
@@ -266,8 +265,6 @@ const jsonFile = (text, name) => new File([text], `${name}.json`, { type: 'appli
 
 async function backUp() {
   if (!await sendFiles([jsonFile(toFile(songs, sets), 'my-tab-songs')])) return;
-  localStorage.setItem(DIRTY, '');
-  showList();
   say('Backup file created. Keep it in Google Drive.');
 }
 
@@ -294,10 +291,8 @@ async function restore(files) {
     nextSongs = mergeSongs(nextSongs, file.songs, file.noNotes).songs;
     nextSets = mergeSongs(nextSets, file.sets).songs;
   }
-  // Only a file that has everything on this device is a full backup of it.
-  const unsaved = read.every((file) => mergeSongs(nextSongs, file.songs, file.noNotes).unsaved || mergeSongs(nextSets, file.sets).unsaved);
   const songCount = mergeSongs(songs, nextSongs).changed, setCount = mergeSongs(sets, nextSets).changed;
-  if (!store(nextSongs, unsaved, nextSets)) return;
+  if (!store(nextSongs, nextSets)) return;
   showList();
   const changes = [songCount && `Songs changed: ${songCount}`, setCount && `Set lists changed: ${setCount}`].filter(Boolean);
   say([changes.join('. ') || 'You already have the newest songs', problem].filter(Boolean).join('. '));
@@ -1288,7 +1283,7 @@ function showEdit(id) {
     savePaper(song, null);
     // Keep an empty marker, so an older backup does not bring the song back.
     if (!store([...songs.filter((s) => s.id !== id),
-      { ...song, title: '', artist: '', text: '', notes: '', key: '', deleted: true, updatedAt: Date.now() }], true)) return;
+      { ...song, title: '', artist: '', text: '', notes: '', key: '', deleted: true, updatedAt: Date.now() }])) return;
     unsavedEdit = () => false;
     leave('#/');
   };
