@@ -13,15 +13,16 @@
   unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
 /* Sunlight: black on yellow, so the song is easy to read in a bright room or outdoors. */
 :root {
-  --ground: #f3cf4b;
-  --field: #f9e38c;
-  --ink: #000;
-  --soft: #4d3f00;
-  --focus: #0033cc;
+  --ground: #ecd27a;
+  --field: #f6e7b4;
+  --ink: #0d1713;
+  --soft: #3e402a;
+  --focus: #1c4934;
+  --chord: #8a2f12; /* sets the chords apart from the words. print.css makes it black */
   --font: 'Nunito Sans', Roboto, 'Segoe UI', sans-serif;
   --narrow: 'Nunito Sans Narrow', 'Roboto Condensed', 'Arial Narrow', sans-serif;
-  --block: #e2b431; /* the controls of a song. Too close to the ground to show an edge alone, so each has an outline */
-  --block-hover: #d3a320;
+  --block: #dcbe5c; /* the controls of a song. Too close to the ground to show an edge alone, so each has an outline */
+  --block-hover: #cdae4a;
   --round: 8px; /* one curve for buttons, boxes and fields */
   --line: 2px; /* all borders, and the lines between joined buttons */
   --edge: max(clamp(18px, 3vw, 40px), env(safe-area-inset-left));
@@ -33,13 +34,14 @@
 @media (min-resolution: 1.5dppx) { :root { --line: 1.5px; } } /* other screens would draw 1.5px as 1px */
 /* Dark mode: the same two colors, swapped */
 :root[data-dark] {
-  --ground: #000;
-  --field: #2b2400;
-  --ink: #f3cf4b;
-  --soft: #cdb045;
-  --block: #332b0c;
-  --block-hover: #4a3e12;
-  --focus: #8fc1ff;
+  --ground: #0d1713;
+  --field: #1d241a;
+  --ink: #ecd27a;
+  --soft: #bfae66;
+  --block: #21281c;
+  --block-hover: #353926;
+  --focus: #559a79;
+  --chord: #f0956a;
   color-scheme: dark;
 }
 * { box-sizing: border-box; }
@@ -183,6 +185,10 @@ mark { color: var(--ground); background: var(--ink); border-radius: 3px; -webkit
 .head { padding: 2vh var(--edge) 4vh; }
 .head h1 { font: 1000 calc(var(--zoom, 1) * clamp(34px, 5.6vw, 72px))/.98 var(--font); letter-spacing: -.02em; overflow-wrap: anywhere; }
 .artist { color: var(--soft); font-size: calc(var(--zoom, 1) * 21px); margin-top: 6px; }
+.head [contenteditable] { cursor: text; outline-offset: 3px; }
+.artist:empty { display: none; }
+.head:focus-within .artist:empty { display: block; min-width: 4em; }
+.artist:empty::before { content: 'Artist'; opacity: .6; }
 .song-note { /* the start of the notes. A tap opens all of them */
   flex: 0 0 100%; max-width: 70ch; margin-top: 6px; color: var(--soft); font-size: calc(var(--zoom, 1) * 20px); font-weight: 600; line-height: 1.3; white-space: pre-line; overflow-wrap: anywhere; cursor: pointer;
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden;
@@ -193,7 +199,7 @@ mark { color: var(--ground); background: var(--ink); border-radius: 3px; -webkit
 .line { display: flex; flex-wrap: wrap; align-items: flex-end; margin-bottom: .55em; }
 .word { display: flex; }
 .part { display: flex; flex-direction: column; justify-content: flex-end; white-space: pre; }
-.chord { font: 1000 calc(1.12em * var(--chords, 1))/1.05 var(--font); padding-right: .4em; }
+.chord { color: var(--chord); font: 1000 calc(1.12em * var(--chords, 1))/1.05 var(--font); padding-right: .4em; }
 .chord.mark { color: var(--soft); font-weight: 500; }
 .bare .chord { padding: 0; white-space: pre; }
 .bare .part { flex-direction: row; justify-content: flex-start; padding: 0; }
@@ -364,19 +370,18 @@ mark { color: var(--ground); background: var(--ink); border-radius: 3px; -webkit
 }
 #print-panel[open] { display: grid; grid-template-columns: 1fr 290px; }
 #print-panel::backdrop { background: rgb(0 0 0 / .6); }
-.preview { background: #000; border-radius: var(--round); margin: 20px; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.preview { background: #0d1713; border-radius: var(--round); margin: 20px; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .stage { flex: 1; min-height: 0; display: grid; place-items: center; overflow: hidden; }
 .gallery { flex: none; overflow-x: auto; padding: 14px; border-top: 1px solid #555; }
-.gallery[hidden] { display: none; }
 .strip { position: relative; margin: 0 auto; }
 .page-buttons button {
   position: absolute; top: 0; height: 120px; min-height: 0; padding: 4px 6px; border: 0; border-radius: 0;
   display: flex; align-items: flex-end; justify-content: flex-end; color: #000; font-size: 15px; outline-offset: 0;
 }
-.page-buttons [aria-pressed=true] { box-shadow: 0 0 0 4px #f3cf4b; }
+.page-buttons [aria-pressed=true] { box-shadow: 0 0 0 4px #ecd27a; }
 .paper-edit { flex: none; display: flex; align-items: center; gap: 8px; padding: 8px 12px; color: #fff; border-top: 1px solid #555; }
 .paper-edit p { flex: 1; margin: 0; font-size: 16px; line-height: 1.25; }
-.paper-edit button { min-height: 40px; padding: 4px 14px; color: #fff; background: #000; border-color: #fff; }
+.paper-edit button { min-height: 40px; padding: 4px 14px; color: #fff; background: #0d1713; border-color: #fff; }
 /* Loader. The wait is in the animation, so fast work never shows it. transform and opacity
    move even while the script is busy. */
 .stage { position: relative; }
@@ -416,14 +421,25 @@ mark { color: var(--ground); background: var(--ink); border-radius: 3px; -webkit
 }
 .edit select { /* our own arrow, because the browser puts its arrow against the edge */
   -webkit-appearance: none; appearance: none; padding-right: 46px; text-overflow: ellipsis; cursor: pointer;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9.5l6 6 6-6'/%3E%3C/svg%3E");
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%230d1713' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9.5l6 6 6-6'/%3E%3C/svg%3E");
   background-repeat: no-repeat; background-position: right 14px center; background-size: 20px;
 }
-:root[data-dark] .edit select { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23f3cf4b' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9.5l6 6 6-6'/%3E%3C/svg%3E"); }
+:root[data-dark] .edit select { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23ecd27a' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9.5l6 6 6-6'/%3E%3C/svg%3E"); }
 .edit textarea::placeholder { color: var(--soft); opacity: 1; }
 .edit .body { flex: 1; display: flex; flex-direction: column; padding: 0 var(--edge) 24px; }
 .edit textarea { flex: 1; min-height: 50vh; font: calc(var(--zoom, 1) * 16px)/1.45 ui-monospace, Menlo, monospace; white-space: pre; overflow: auto; resize: none; }
 
+/* A new song: the same look as the song page, with no boxes */
+[hidden] { display: none !important; }
+.new .head { order: 0; display: block; padding: 0 var(--edge) 18px; }
+.new :is(.as-title, .artist, textarea) { padding: 0; min-height: 0; border: 0; border-radius: 0; background: none; outline-offset: 5px; }
+.new .as-title { display: block; font: 1000 calc(var(--zoom, 1) * clamp(34px, 5.6vw, 72px))/1.1 var(--font); letter-spacing: -.02em; }
+.new .artist { display: block; margin-top: 8px; color: var(--soft); font-size: calc(var(--zoom, 1) * 21px); }
+.new :is(.as-title, .artist)::placeholder { color: var(--soft); opacity: .6; }
+.new .key-field { display: inline-flex; align-items: center; gap: 10px; margin-top: 14px; }
+.new .key-field select { width: auto; min-height: 44px; padding-block: 6px; }
+.new .body:has(textarea[hidden]) { display: none; }
+.new .sheet { padding-bottom: 24vh; cursor: text; outline-offset: -3px; }
 
 /* Editing on the song page: a row of chords and a row of words, in the letters of the song */
 .sheet .line, .sheet .text, .sheet .section, .sheet .tab { cursor: text; }
@@ -432,7 +448,7 @@ mark { color: var(--ground); background: var(--ink); border-radius: 3px; -webkit
   display: block; width: 100%; min-height: 0; margin: 0; padding: 0; border: 0; border-radius: 0; outline: none; background: none;
   color: inherit; font: inherit; line-height: 1.3; white-space: pre;
 }
-.line-edit .chords-row { font: 1000 calc(1.12em * var(--chords, 1))/1.15 var(--font); }
+.line-edit .chords-row { color: var(--chord); font: 1000 calc(1.12em * var(--chords, 1))/1.15 var(--font); }
 .tab-edit { font: calc(var(--zoom, 1) * 15px)/1.3 ui-monospace, Menlo, monospace; }
 
 /* A message. The card is the bright yellow in both modes, so it is the one lit thing on a dimmed page. */
@@ -442,13 +458,13 @@ mark { color: var(--ground); background: var(--ink); border-radius: 3px; -webkit
 }
 .toast {
   position: relative; overflow: hidden; width: min(420px, 100%); padding: 24px; display: grid; gap: 6px;
-  color: #000; background: #f3cf4b; border-radius: 12px; box-shadow: 0 2px 6px rgb(0 0 0 / .4), 0 20px 60px rgb(0 0 0 / .65);
+  color: #0d1713; background: #ecd27a; border-radius: 12px; box-shadow: 0 2px 6px rgb(0 0 0 / .4), 0 20px 60px rgb(0 0 0 / .65);
   overflow-wrap: anywhere; animation: rise .25s cubic-bezier(.2, .8, .2, 1);
 }
 .toast strong { font-size: 26px; font-weight: 1000; line-height: 1.12; letter-spacing: -.02em; }
 .toast span { color: #4d3f00; font-size: 18px; }
-.toast button { justify-self: end; min-width: 88px; margin-top: 12px; color: #f3cf4b; background: #000; border-color: #000; font-weight: 800; }
-.toast i { position: absolute; inset: auto 0 0; height: 5px; background: #000; transform-origin: left; animation: time-left linear forwards; } /* the time before it closes */
+.toast button { justify-self: end; min-width: 88px; margin-top: 12px; color: #ecd27a; background: #0d1713; border-color: #0d1713; font-weight: 800; }
+.toast i { position: absolute; inset: auto 0 0; height: 5px; background: #0d1713; transform-origin: left; animation: time-left linear forwards; } /* the time before it closes */
 @keyframes appear { from { opacity: 0; } }
 @keyframes rise { from { transform: translateY(24px); } }
 @keyframes time-left { to { transform: scaleX(0); } }

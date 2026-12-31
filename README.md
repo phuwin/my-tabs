@@ -25,7 +25,9 @@ The app opens from its cache. After you change the code, load the page two times
 
 ## Add a song
 
-Paste the text of a song into the app. The app reads two formats.
+Press **Add song**. The page looks like the finished song. Type the title and the artist, and then paste the text of the song below them. The app shows the text as a song immediately. To change the text, click it.
+
+The app reads two formats.
 
 Chords above the words:
 
@@ -70,7 +72,9 @@ Click a line on the song page. The line opens as two rows of text. The top row h
 - To save the line, press Enter in the chord row or click a different place.
 - To cancel the change, press Escape.
 
-Press **Undo** to go back to the text before your last line change. Press **Redo** to get the change back. On a Mac, Command+Z and Command+Shift+Z do the same. On Windows, use Control+Z and Control+Y. A new line change clears **Redo**. The app also clears **Undo** and **Redo** when you leave the song. On a phone, the menu shows these buttons only when you can use one of them.
+To change the title or the artist, click it and type. Press Enter to save, or press Escape to cancel. If the song has no artist, click the title first, and then click **Artist**.
+
+Press **Undo** to go back to the song before your last change on this page. Press **Redo** to get the change back. On a Mac, Command+Z and Command+Shift+Z do the same. On Windows, use Control+Z and Control+Y. A new change clears **Redo**. The app also clears **Undo** and **Redo** when you leave the song. On a phone, the menu shows these buttons only when you can use one of them.
 
 The **Edit** button opens the title, the artist, the original key and the full text. On a phone, the name of this button is **Edit raw texts**.
 

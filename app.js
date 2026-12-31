@@ -593,8 +593,78 @@ function emWidth(text, weight) {
   return pen.measureText(text).width / 100;
 }
 
+// Draws the rows of a song, for the song page and for a new song. `nameOf` gives the name of a chord in the key on the screen.
+const startsSection = (b) => b.type === 'section' || !!b.words?.flat().some((p) => p.piece?.label);
+function drawSong(blocks, nameOf) {
+  const chordNode = (piece) => {
+    const node = el('span', { className: piece.chord ? 'chord' : piece.label ? 'chord mark label' : 'chord mark' }, nameOf(piece));
+    return node;
+  };
+  const lineNode = ({ words, row }) => {
+    const bare = !words.flat().some((p) => p.text.trim());
+    const line = el('div', { className: bare ? 'line bare' : 'line' }, ...(bare ? words : spaceChords(words)).map((parts) =>
+      el('span', { className: 'word' }, ...parts.map((p) => {
+        const lyric = el('span', { className: 'lyric' }, p.text);
+        lyric.col = p.col;
+        const node = el('span', { className: 'part' }, p.piece && chordNode(p.piece), lyric);
+        if (bare) { // the spaces that you typed between two chords
+          const next = row.pieces[row.pieces.findIndex((x) => x.col === p.col) + 1];
+          if (next) node.append(el('span', { className: 'chord' }, ' '.repeat(Math.max(0, next.col - p.col - p.piece.text.length))));
+        }
+        if (p.need) { node.style.setProperty('--need', p.need); node.style.setProperty('--have', p.have); }
+        return node;
+      }))));
+    line.row = row;
+    return line;
+  };
+  // A chord hangs over the words after it, so the words keep one space. The last part before the
+  // next chord gets the widths of the chord and of the words below it. CSS adds space if they are too short.
+  function spaceChords(words) {
+    const out = [];
+    let need = 0, have = 0, last = null;
+    const close = () => { if (last && need) Object.assign(last, { need, have }); };
+    for (const parts of words) {
+      const covered = !need || have >= need * 1.12 + 0.45;
+      const word = parts.map((p) => ({ ...p }));
+      // Words under one chord stay on one line, or the chord could stick out at the right edge.
+      if (covered || word[0].piece) out.push(word); else out.at(-1).push(...word);
+      for (const p of word) {
+        if (p.piece) { close(); need = emWidth(nameOf(p.piece), 1000); have = 0; }
+        have += emWidth(p.text, 600);
+        last = p;
+      }
+    }
+    close();
+    return out;
+  }
+
+  // Groups that paper keeps whole: one paragraph each. A name stays with the paragraph below it.
+  const groups = [];
+  for (const b of blocks) {
+    const last = groups.at(-1);
+    const onlyName = last?.every((x) => x.type === 'section' || x.type === 'gap');
+    if (!last || (startsSection(b) && !onlyName) || (b.type !== 'gap' && last.at(-1).type === 'gap' && !onlyName)) groups.push([]);
+    groups.at(-1).push(b);
+  }
+  const blockNode = (b) => {
+    if (b.type === 'line') return lineNode(b);
+    const node = el('div', { className: b.type }, b.text ?? '');
+    node.row = b.row;
+    return node;
+  };
+  const groupNode = (group) => {
+    let end = group.length;
+    while (end > 1 && group[end - 1].type === 'gap') end--;
+    const node = el('div', { className: 'group' }, ...group.slice(0, end).map(blockNode));
+    node.style.setProperty('--gap', group.length - end); // empty lines below. A margin disappears at the top of a new column or page
+    return node;
+  };
+  return groups.map(groupNode);
+}
+
 let sheet = null; // editing for the song on the screen
-let undos = [], redos = []; // older texts of the open song, and the texts that Undo took away
+let undos = [], redos = []; // older versions of the open song, and the versions that Undo took away
+const version = ({ title, artist, text }) => ({ title, artist, text });
 let aimed = null; // what a press on the song points at
 
 // ---------- Paper text ----------
@@ -640,9 +710,9 @@ function travel(from, to) {
   finishTyping(); // a line that is still open becomes a new change, which empties redos
   if (!from.length) return;
   const song = find(current.id);
-  if (!saveSong({ ...song, text: from.at(-1) })) return;
+  if (!saveSong({ ...song, ...from.at(-1) })) return;
   from.pop();
-  to.push(song.text);
+  to.push(version(song));
   showSong(current.id);
 }
 const undo = () => travel(undos, redos);
@@ -693,48 +763,6 @@ function showSong(id) {
   };
 
   const nameOf = ({ text, chord }) => (chord ? transpose(chord, shift, key) : text);
-  const chordNode = (piece) => {
-    const node = el('span', { className: piece.chord ? 'chord' : piece.label ? 'chord mark label' : 'chord mark' }, nameOf(piece));
-    return node;
-  };
-  const lineNode = ({ words, row }) => {
-    const bare = !words.flat().some((p) => p.text.trim());
-    const line = el('div', { className: bare ? 'line bare' : 'line' }, ...(bare ? words : spaceChords(words)).map((parts) =>
-      el('span', { className: 'word' }, ...parts.map((p) => {
-        const lyric = el('span', { className: 'lyric' }, p.text);
-        lyric.col = p.col;
-        const node = el('span', { className: 'part' }, p.piece && chordNode(p.piece), lyric);
-        if (bare) { // the spaces that you typed between two chords
-          const next = row.pieces[row.pieces.findIndex((x) => x.col === p.col) + 1];
-          if (next) node.append(el('span', { className: 'chord' }, ' '.repeat(Math.max(0, next.col - p.col - p.piece.text.length))));
-        }
-        if (p.need) { node.style.setProperty('--need', p.need); node.style.setProperty('--have', p.have); }
-        return node;
-      }))));
-    line.row = row;
-    return line;
-  };
-  // A chord hangs over the words after it, so the words keep one space. The last part before the
-  // next chord gets the widths of the chord and of the words below it. CSS adds space if they are too short.
-  function spaceChords(words) {
-    const out = [];
-    let need = 0, have = 0, last = null;
-    const close = () => { if (last && need) Object.assign(last, { need, have }); };
-    for (const parts of words) {
-      const covered = !need || have >= need * 1.12 + 0.45;
-      const word = parts.map((p) => ({ ...p }));
-      // Words under one chord stay on one line, or the chord could stick out at the right edge.
-      if (covered || word[0].piece) out.push(word); else out.at(-1).push(...word);
-      for (const p of word) {
-        if (p.piece) { close(); need = emWidth(nameOf(p.piece), 1000); have = 0; }
-        have += emWidth(p.text, 600);
-        last = p;
-      }
-    }
-    close();
-    return out;
-  }
-
   // Text and chord size: one chord of this song above its word, drawn at the chosen sizes. − and +
   // change the lit parts. A tap picks one part. A second tap on it lights both again.
   const sizeControl = () => {
@@ -818,34 +846,36 @@ function showSong(id) {
   const y = scroller().scrollTop;
   const oldFit = app.querySelector('.sheet')?.style.cssText;
   const { columns: inColumns, sections } = song.look;
-  const startsSection = (b) => b.type === 'section' || !!b.words?.flat().some((p) => p.piece?.label);
   const hasSections = blocks.some(startsSection);
-  // Groups that paper keeps whole: one paragraph each. A name stays with the paragraph below it.
-  const groups = [];
-  for (const b of blocks) {
-    const last = groups.at(-1);
-    const onlyName = last?.every((x) => x.type === 'section' || x.type === 'gap');
-    if (!last || (startsSection(b) && !onlyName) || (b.type !== 'gap' && last.at(-1).type === 'gap' && !onlyName)) groups.push([]);
-    groups.at(-1).push(b);
-  }
-  const blockNode = (b) => {
-    if (b.type === 'line') return lineNode(b);
-    const node = el('div', { className: b.type }, b.text ?? '');
-    node.row = b.row;
-    return node;
-  };
-  const groupNode = (group) => {
-    let end = group.length;
-    while (end > 1 && group[end - 1].type === 'gap') end--;
-    const node = el('div', { className: 'group' }, ...group.slice(0, end).map(blockNode));
-    node.style.setProperty('--gap', group.length - end); // empty lines below. A margin disappears at the top of a new column or page
-    return node;
-  };
+  // Tap the title or the artist and type. An empty artist shows its place only while you edit the title.
+  const typed = { contenteditable: 'plaintext-only', spellcheck: false, enterKeyHint: 'done' };
+  const title = el('h1', typed, song.title), artist = el('p', { className: 'artist', ...typed }, song.artist);
+  const head = el('header', { className: 'head' }, title, artist,
+    !notesOpen && song.notes.trim() && el('p', { className: 'song-note', onclick: () => notesButton.click() }, song.notes.trim()));
+  let renamed = false;
+  head.addEventListener('focusin', () => { stopScroll(); if (menuOpen) setMenu(false); });
+  head.addEventListener('focusout', (e) => {
+    const oneLine = (node) => node.textContent.replace(/\s+/g, ' ').trim();
+    const next = { title: oneLine(title) || song.title, artist: oneLine(artist) }; // a song needs a title
+    title.textContent = next.title;
+    artist.textContent = next.artist;
+    if (next.title !== song.title || next.artist !== song.artist) {
+      undos.push(version(song));
+      redos.length = 0;
+      saveSong(Object.assign(song, next));
+      renamed = true;
+    }
+    if (renamed && !head.contains(e.relatedTarget)) redrawAfterClick(() => { if (current?.id === id) showSong(id); });
+  });
+  head.addEventListener('input', (e) => { if (!e.target.textContent.trim()) e.target.textContent = ''; }); // the browser can leave a line break
+  head.addEventListener('keydown', (e) => {
+    if (e.isComposing || !['Enter', 'Escape'].includes(e.key) || !e.target.isContentEditable) return;
+    e.preventDefault();
+    if (e.key === 'Escape') e.target.textContent = e.target === title ? song.title : song.artist;
+    e.target.blur();
+  });
   app.replaceChildren(el('div', { className: `song ${localStorage.getItem(NO_BAR) ? 'no-bar' : ''} ${menuOpen ? 'menu' : ''} ${sections ? '' : 'no-sections'} ${inColumns ? 'columns' : ''}` },
-    el('header', { className: 'head' },
-      el('h1', {}, song.title),
-      song.artist && el('p', { className: 'artist' }, song.artist),
-      !notesOpen && song.notes.trim() && el('p', { className: 'song-note', onclick: () => notesButton.click() }, song.notes.trim())),
+    head,
     el('div', {
       className: 'sheet',
       onpointerdown: (e) => { aimed = menuOpen ? null : e.target.closest('.line-edit') ? null : sheet.aim(e.clientX, e.clientY); },
@@ -857,7 +887,7 @@ function showSong(id) {
     },
       shift !== 0 && blocks.some((b) => b.type === 'tab')
         && el('p', { className: 'warn' }, `Tab numbers stay in ${keyName(from)}. Only chord names change.`),
-      ...groups.map(groupNode)),
+      ...drawSong(blocks, nameOf)),
     nextSong && el('button', { className: 'next-song', onclick: () => visit(nextSong) }, `Next: ${nextSong.title}`), // on a phone, below the song
     notes,
     el('aside', { className: 'side', 'aria-label': 'Controls' },
@@ -899,7 +929,7 @@ function showSong(id) {
   sheet = createSheet({
     ...editor, root: app.querySelector('.sheet'), say,
     onChange: (text, { later, then }) => {
-      undos.push(song.text);
+      undos.push(version(song));
       redos.length = 0;
       song.text = text;
       saveSong(song);
@@ -1123,6 +1153,13 @@ addEventListener('beforeprint', fitToPage); // also covers Print in the browser 
 
 const printPanel = document.getElementById('print-panel');
 
+// The song for the preview. There, the title and the artist are not for editing.
+function songCopy() {
+  const copy = app.firstElementChild.cloneNode(true);
+  for (const n of copy.querySelectorAll('[contenteditable]')) n.removeAttribute('contenteditable');
+  return copy;
+}
+
 function openPrint() {
   stopScroll();
   finishTyping();
@@ -1150,7 +1187,7 @@ function openPrint() {
     const song = doc.body.firstElementChild;
     doc.documentElement.style.cssText = document.documentElement.style.cssText;
     doc.documentElement.style.overflow = 'hidden';
-    doc.documentElement.style.background = `repeating-linear-gradient(90deg, #fff 0 ${width}mm, #000 ${width}mm ${width + GAP}mm)`;
+    doc.documentElement.style.background = `repeating-linear-gradient(90deg, #fff 0 ${width}mm, #0d1713 ${width}mm ${width + GAP}mm)`;
     doc.body.style.cssText = `padding: ${MARGIN}mm; background: none;`;
     song.style.cssText = `width: ${width - 2 * MARGIN}mm; height: ${height - 2 * MARGIN}mm; ${onePage ? '' : `columns: 1; column-fill: auto; column-gap: ${2 * MARGIN + GAP}mm;`}`;
     if (onePage) return 1;
@@ -1166,7 +1203,7 @@ function openPrint() {
     const pages = layOut(main, size, fit.onePage);
     if (pages > 1) { // one page shows no strip
       const body = strip.contentDocument.body;
-      if (!body.firstElementChild) body.append(app.firstElementChild.cloneNode(true));
+      if (!body.firstElementChild) body.append(songCopy());
       layOut(strip, size, fit.onePage);
     }
     page = Math.min(page, pages - 1);
@@ -1211,7 +1248,7 @@ function openPrint() {
     requestAnimationFrame(() => setTimeout(runJobs));
   };
   const copySong = () => {
-    main.contentDocument.body.replaceChildren(app.firstElementChild.cloneNode(true));
+    main.contentDocument.body.replaceChildren(songCopy());
     strip.contentDocument.body.replaceChildren(); // update() fills it
     const nodes = (from) => from.querySelectorAll('.line, .text, .section, .tab, .gap, .lyric');
     const copies = nodes(main.contentDocument.body);
@@ -1392,9 +1429,11 @@ function showEdit(id) {
   const key = el('select', {}, auto, ...[false, true].flatMap((minor) =>
     Array.from({ length: 12 }, (_, pc) => keyName({ pc, minor }))).map((k) => el('option', { value: k }, k)));
   key.value = song.key;
+  const keyField = el('label', { className: 'key-field' }, old ? 'Original key' : 'Key', key);
   const updateGuess = () => {
     const chords = chordsIn(parseSong(toSong(text.value)));
     auto.textContent = chords.length ? `${keyName(guessKey(chords))} (guess)` : 'No chords found';
+    keyField.hidden = !old && !chords.length; // a new page starts with only the places to type
   };
   text.oninput = updateGuess;
   updateGuess();
@@ -1403,7 +1442,7 @@ function showEdit(id) {
   unsavedEdit = () => title.value !== song.title || artist.value !== song.artist || text.value !== shownText || key.value !== song.key;
 
   const save = () => {
-    if (!text.value.trim()) { say('Paste a song first'); return text.focus(); }
+    if (!text.value.trim()) { say('Paste a song first'); return old ? text.focus() : openText(); }
     if (!title.value.trim()) { say('Give the song a title'); return title.focus(); }
     if (!saveSong({ ...song, title: title.value.trim(), artist: artist.value.trim(), text: toSong(text.value), key: key.value })) return;
     unsavedEdit = () => false;
@@ -1419,16 +1458,59 @@ function showEdit(id) {
     leave('#/');
   };
 
-  app.replaceChildren(el('div', { className: 'edit' },
+  // A new song looks like the song page from the start. The text shows as the finished song, and a tap opens it.
+  const drawn = el('div', { className: 'sheet', tabIndex: 0, role: 'button', 'aria-label': 'Change the lyrics and chords' });
+  const openText = (at = text.value.length) => {
+    text.hidden = false;
+    drawn.hidden = true;
+    text.focus();
+    text.setSelectionRange(at, at);
+  };
+  const drawText = () => {
+    const rows = readRows(text.value), blocks = rows.map((row) => ({ ...toBlock(row), row })), chords = chordsIn(blocks);
+    const shownKey = chords.length ? originalKey({ key: key.value }, chords) : null;
+    drawn.replaceChildren(...drawSong(blocks, ({ text, chord }) => (chord ? transpose(chord, 0, shownKey) : text)));
+    drawn.onclick = (e) => { // the caret goes to the row under the finger
+      let node = e.target;
+      while (node !== drawn && !node.row) node = node.parentNode;
+      const before = node.row ? rows.slice(0, rows.indexOf(node.row)) : rows;
+      openText(before.reduce((n, row) => n + row.source.length + 1, 0));
+    };
+    text.hidden = true;
+    drawn.hidden = false;
+  };
+  if (!old) {
+    Object.assign(title, { placeholder: 'Song title', ariaLabel: 'Title', className: 'as-title', enterKeyHint: 'next' });
+    Object.assign(artist, { placeholder: 'Artist', ariaLabel: 'Artist', className: 'artist', enterKeyHint: 'next' });
+    drawn.hidden = true;
+    drawn.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openText(); } };
+    text.onblur = () => { if (text.value.trim() && document.hasFocus()) drawText(); }; // not while you copy from another app
+    text.onpaste = () => { if (!text.value.trim()) setTimeout(() => text.blur()); };
+    key.addEventListener('change', () => { if (text.hidden) drawText(); });
+    for (const [field, next] of [[title, () => artist.focus()], [artist, () => (text.hidden ? drawn.focus() : openText())]]) {
+      field.onkeydown = (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); next(); } };
+      field.onpaste = (e) => { // a whole song goes to its own place
+        const pasted = e.clipboardData.getData('text/plain');
+        if (!pasted.trim().includes('\n') || text.value.trim()) return;
+        e.preventDefault();
+        text.value = pasted;
+        updateGuess();
+        drawText();
+      };
+    }
+  }
+
+  app.replaceChildren(el('div', { className: old ? 'edit' : 'edit new' },
     el('div', { className: 'bar' },
       el('button', { onclick: () => leave(old ? songPage : '#/') }, 'Cancel'),
       old && setIcon(el('button', { className: 'icon', onclick: remove }), REMOVE, 'Delete this song'),
       el('button', { className: 'main push', onclick: save }, 'Save')),
-    el('div', { className: 'fields' },
+    ...(old ? [el('div', { className: 'fields' },
       el('label', { className: 'title' }, 'Title', title),
       el('label', { className: 'title' }, 'Artist', artist),
-      el('label', {}, 'Original key', key)),
-    el('label', { className: 'body' }, shift ? `Lyrics and chords, in ${keyName(shiftKey(from, shift))} (${shift > 0 ? '+' : '−'}${Math.abs(shift)}), the same as on the screen` : 'Lyrics and chords', text)));
+      keyField),
+    el('label', { className: 'body' }, shift ? `Lyrics and chords, in ${keyName(shiftKey(from, shift))} (${shift > 0 ? '+' : '−'}${Math.abs(shift)}), the same as on the screen` : 'Lyrics and chords', text)]
+      : [el('div', { className: 'head' }, title, artist, keyField), el('div', { className: 'body' }, text), drawn])));
   if (!old) title.focus();
 }
 
@@ -1507,8 +1589,8 @@ addEventListener('keydown', (e) => {
   } else if (!printPanel.open && (e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'b') {
     e.preventDefault();
     app.querySelector('.menu-button').click();
-  } else if (printPanel.open || e.target.closest('textarea')) {
-    return; // a space typed in a note must not start the scroll
+  } else if (printPanel.open || e.target.closest('textarea, [contenteditable]')) {
+    return; // a space typed in a note or a title must not start the scroll
   } else if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === 'z' && !e.target.closest('input[aria-label]')) {
     e.preventDefault();
     undo();

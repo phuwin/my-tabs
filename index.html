@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>My Tab</title>
 <meta name="description" content="A chord book for one musician. Keep songs with the chords above the words, find them by title, artist or lyrics, make set lists, change the key, and print a song on one page.">
-<meta name="theme-color" content="#f3cf4b">
+<meta name="theme-color" content="#ecd27a">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="My Tab">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -16,7 +16,7 @@ function applyTheme() {
   const saved = localStorage.getItem('my-tab-dark');
   const dark = saved === '1' || (saved !== '0' && systemDark.matches);
   document.documentElement.toggleAttribute('data-dark', dark);
-  document.querySelector('meta[name=theme-color]').content = dark ? '#000000' : '#f3cf4b';
+  document.querySelector('meta[name=theme-color]').content = dark ? '#0d1713' : '#ecd27a';
 }
 applyTheme();
 </script>

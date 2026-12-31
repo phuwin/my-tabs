@@ -1,7 +1,7 @@
 /* Paper: black ink, no controls. Loaded with media="print".
    app.js sets --size, --columns and --spread so the song fills one page. All sizes here follow --size. */
 @page { margin: 10mm; } /* app.js adds A4, portrait or landscape */
-:root, :root[data-dark] { color-scheme: light; }
+:root, :root[data-dark] { color-scheme: light; --chord: #000; }
 html, body { background: #fff; color: #000; }
 html:has(#app .side), body:has(#app .side) { height: auto; margin: 0; overflow: visible; } /* all pages, not one screen */
 body { font-size: var(--size, 11pt); padding: 0; }
