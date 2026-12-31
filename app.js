@@ -139,8 +139,7 @@ const MOON = '<path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z"/>';
 const SUN = '<circle cx="12" cy="12" r="4.5"/><path d="M12 1.5v3M12 19.5v3M1.5 12h3M19.5 12h3M4.6 4.6l2.1 2.1M17.3 17.3l2.1 2.1M4.6 19.4l2.1-2.1M17.3 6.7l2.1-2.1"/>';
 const SAVE = '<path d="M12 3v11M7 9.5l5 5 5-5M3.5 16v4.5h17V16" fill="none"/>';
 const OPEN = '<path d="M12 15V4M7 8.5l5-5 5 5M3.5 16v4.5h17V16" fill="none"/>';
-const UP = '<path d="M12 20V5M5.5 11.5L12 5l6.5 6.5" fill="none"/>', DOWN = '<path d="M12 4v15M5.5 12.5L12 19l6.5-6.5" fill="none"/>', REMOVE = '<path d="M4 6.5h16M9 6.5V4h6v2.5M6 6.5L7 20h10l1-13.5M10.2 10.5v5.5M13.8 10.5v5.5" fill="none"/>';
-const GRIP = '<path d="M12 3v18M7 8l5-5 5 5M7 16l5 5 5-5" fill="none"/>';
+const REMOVE = '<path d="M4 6.5h16M9 6.5V4h6v2.5M6 6.5L7 20h10l1-13.5M10.2 10.5v5.5M13.8 10.5v5.5" fill="none"/>';
 const LEFT = '<path d="M15 5l-7 7 7 7" fill="none"/>', RIGHT = '<path d="M9 5l7 7-7 7" fill="none"/>';
 const PLAY = '<path d="M8 5v14l11-7z"/>', PAUSE = '<path d="M8.5 6v12M15.5 6v12" stroke-width="4"/>';
 const meter = (needle) => `<path d="M2.5 17.5a9.5 9.5 0 0 1 19 0M12 17.5l${needle}" fill="none"/><circle cx="12" cy="17.5" r=".8"/>`;
@@ -232,19 +231,24 @@ function showList() {
 }
 
 // The title, the artist and the lyric line that the search found, with the matches marked.
-function songNames(s, query = '', line) {
+// A set list also gives `inSet`, for the key and the notes after the title.
+function songNames(s, query = '', line, inSet) {
   const marked = (text, isLine) => markMatches(text, query, isLine).map(([part, hit]) => (hit ? el('mark', {}, part) : part));
   const name = (text) => (line ? [text] : marked(text)); // with a line, the match is only in the lyrics
-  return [...name(s.title), s.artist && el('small', {}, ...name(s.artist)), line && el('small', { className: 'found' }, ...marked(line, true))];
+  const opening = !s.artist && !line && firstWords(s);
+  const note = inSet && s.notes.trim().replace(/\s*\n\s*/g, ' · ');
+  const title = !inSet ? name(s.title) : [el('span', { className: 'headline' },
+    el('span', {}, ...name(s.title), inSet.key && el('b', { className: 'in-key', 'aria-label': `in ${inSet.key}` }, inSet.key)),
+    note && el('small', { className: 'set-note', title: s.notes.trim() }, note))];
+  return [...title, s.artist && el('small', {}, ...name(s.artist)), opening && el('small', { className: 'opening' }, opening), line && el('small', { className: 'found' }, ...marked(line, true))];
 }
 
-// `shift` shows the key, for a set list.
+// `shift` shows the key and the notes after the title, for a set list.
 function songLink(s, href, { query, line, shift } = {}) {
-  const chords = shift === undefined ? [] : chordsIn(parseSong(s.text));
-  const opening = !s.artist && !line && firstWords(s);
-  return el('a', { href },
-    opening ? el('span', { className: 'opens' }, el('b', {}, ...songNames(s, query)), el('small', {}, opening)) : el('span', {}, ...songNames(s, query, line)),
-    shift !== undefined && el('span', {}, chords.length ? keyName(shiftKey(originalKey(s, chords), shift)) : ''));
+  if (shift === undefined) return el('a', { href }, el('span', {}, ...songNames(s, query, line)));
+  const chords = chordsIn(parseSong(s.text));
+  const key = chords.length > 0 && keyName(shiftKey(originalKey(s, chords), shift));
+  return el('a', { href }, el('span', {}, ...songNames(s, query, line, { key })));
 }
 
 // Chrome on Android does not share .json files, and canShare() does not tell. It does share text files.
@@ -383,7 +387,7 @@ function showShare() {
   const draw = () => {
     const found = findSongs(list, query);
     results.replaceChildren(found.length
-      ? el('ul', { className: 'songs pick' }, ...found.map(({ song, line }) => {
+      ? el('ul', { className: 'songs library pick' }, ...found.map(({ song, line }) => {
         const box = el('input', { type: 'checkbox', checked: picked.has(song.id), onchange: () => {
           if (box.checked) picked.add(song.id); else picked.delete(song.id);
           count();
@@ -414,18 +418,44 @@ function showSets() {
       el('button', { onclick: () => go('/') }, 'All songs'),
       el('button', { className: 'main', onclick: () => go('/set/new') }, 'New set list')),
     list.length
-      ? el('ul', { className: 'songs' }, ...list.map((s) => el('li', {}, el('a', { href: `#/set/${s.id}` },
-        el('span', {}, setName(s)), el('span', { 'aria-label': `${songsIn(s).length} songs` }, `${songsIn(s).length}`)))))
+      ? el('ul', { className: 'songs library' }, ...list.map((s) => el('li', {}, el('a', { href: `#/set/${s.id}` },
+        setName(s), el('small', {}, songsIn(s).length === 1 ? '1 song' : `${songsIn(s).length} songs`)))))
       : el('div', { className: 'empty' },
         el('h1', {}, 'No set lists'),
         el('p', {}, 'A set list keeps songs in the order that you play them.')));
 }
 
-// Drags a row of a list by its handle. The other rows move out of the way. `drop` gets true, or false if the drag was stopped.
-function dragRow(e, drop) {
-  if (e.button || !e.isPrimary) return;
-  e.preventDefault(); // no text selection
-  const handle = e.currentTarget, row = handle.closest('li'), box = scroller();
+// Makes a row of a list movable. A mouse has to move a little, and a finger
+// has to stay for a moment, so a click still opens the song and a swipe still scrolls.
+function makeMovable(row, drop) {
+  const start = (e) => {
+    dragRow(e, row, (dropped) => {
+      const stopClick = (click) => { click.preventDefault(); click.stopPropagation(); };
+      addEventListener('click', stopClick, { capture: true, once: true }); // the end of a drag is not a click
+      setTimeout(() => removeEventListener('click', stopClick, true), 300);
+      drop(dropped);
+    });
+  };
+  row.addEventListener('pointerdown', (e) => {
+    if (e.button || !e.isPrimary || e.target.closest('button')) return;
+    const wait = new AbortController(), on = { signal: wait.signal };
+    const go = () => { wait.abort(); if (row.isConnected) start(e); };
+    const hold = e.pointerType === 'mouse' ? 0 : setTimeout(go, 300);
+    wait.signal.addEventListener('abort', () => clearTimeout(hold));
+    addEventListener('pointermove', (move) => {
+      if (Math.hypot(move.clientX - e.clientX, move.clientY - e.clientY) < 7) return;
+      if (hold) wait.abort(); else go();
+    }, on);
+    for (const end of ['pointerup', 'pointercancel']) addEventListener(end, () => wait.abort(), on);
+  });
+  row.addEventListener('touchmove', (e) => { if (row.matches('.dragged')) e.preventDefault(); }, { passive: false }); // no scroll during a drag
+  row.addEventListener('contextmenu', (e) => { if (row.matches('.dragged')) e.preventDefault(); }); // Android opens a menu for a held link
+  row.querySelector('a').draggable = false; // the browser drags links by itself
+}
+
+// Drags a row of a list. The other rows move out of the way. `drop` gets true, or false if the drag was stopped.
+function dragRow(e, row, drop) {
+  const box = scroller();
   const grab = e.clientY - row.getBoundingClientRect().top;
   let y = e.clientY, shift = 0, frame;
   const place = () => {
@@ -444,10 +474,10 @@ function dragRow(e, drop) {
   };
   const done = new AbortController(), on = { signal: done.signal };
   const end = (dropped) => { done.abort(); cancelAnimationFrame(frame); drop(dropped); };
-  handle.setPointerCapture(e.pointerId);
-  handle.addEventListener('pointermove', (e) => { y = e.clientY; place(); }, on);
-  handle.addEventListener('pointerup', () => end(true), on);
-  handle.addEventListener('lostpointercapture', () => end(false), on); // a call, or a change in another window
+  row.setPointerCapture(e.pointerId);
+  row.addEventListener('pointermove', (e) => { y = e.clientY; place(); }, on);
+  row.addEventListener('pointerup', () => end(true), on);
+  row.addEventListener('lostpointercapture', () => end(false), on); // a call, or a change in another window
   addEventListener('keydown', (e) => { if (e.key === 'Escape') end(false); }, on);
   row.classList.add('dragged');
   tick();
@@ -459,7 +489,6 @@ function showSet(id) {
   if (!set) return location.replace('#/sets');
   let adding = !songsIn(set).length;
   let query = '';
-  let editing = false; // on a phone, the buttons for the order take the place of the keys. A wide screen shows both
   const save = (change) => {
     if (!saveSet({ ...set, ...change })) return false;
     Object.assign(set, change);
@@ -481,9 +510,10 @@ function showSet(id) {
       if (save({ songs: next, shifts })) draw(focus);
     };
     const move = (i, by) => {
+      if (!ids[i + by]) return;
       const next = [...ids];
       [next[i], next[i + by]] = [next[i + by], next[i]];
-      change(next, `${by < 0 ? 'up' : 'down'}-${ids[i]}`, `${by < 0 ? 'down' : 'up'}-${ids[i]}`);
+      change(next, `song-${ids[i]}`);
     };
     const button = (name, icon, label, props) => {
       const b = setIcon(el('button', { className: 'icon', ...props }), icon, label);
@@ -497,38 +527,39 @@ function showSet(id) {
     const add = el('details', { className: 'add', open: adding || searching, ontoggle: () => { if (!searching) adding = add.open; } },
       el('summary', { 'data-focus': 'add' }, 'Add songs'),
       foundOthers.length
-        ? el('ul', {}, ...foundOthers.map(({ song: s, line }) => el('li', {}, el('button', { onclick: () => change([...ids, s.id], 'add') },
-          '+ ', ...songNames(s, query, line)))))
+        ? el('ul', { className: 'songs library' }, ...foundOthers.map(({ song: s, line }) => el('li', {}, el('button', { onclick: () => change([...ids, s.id], 'add') },
+          el('span', {}, '+'), el('span', {}, ...songNames(s, query, line))))))
         : others.length ? el('p', { className: 'note' }, 'No other songs found.') : el('p', { className: 'note' }, songs.some((s) => !s.deleted) ? 'All your songs are in this set list.' : 'You have no songs yet. Add a song first.'));
     results.replaceChildren(
-      el('ol', { className: `songs set ${editing ? 'editing' : ''}` }, ...found.map(({ song: s, line }) => {
+      add,
+      el('ol', { className: 'songs set' }, ...found.map(({ song: s, line }) => {
         const i = ids.indexOf(s.id);
         const link = songLink(s, `#/song/${s.id}/${set.id}`, { query, line, shift: shiftIn(s, set) });
         link.dataset.place = i + 1;
-        const row = el('li', {}, link, el('div', { className: 'order' },
-          // The arrows do the same for a keyboard or a screen reader. A phone shows only the handle.
-          !searching && ids.length > 1 && setIcon(el('span', { className: 'grip', onpointerdown: (e) => dragRow(e, (dropped) => {
-            if (dropped) save({ songs: [...row.parentNode.children].map((li) => li.dataset.id) });
-            if (row.isConnected) draw([]);
-          }) }), GRIP, 'Drag to change the order'),
-          // The songs between two results are hidden, so a move would look wrong.
-          !searching && button(`up-${s.id}`, UP, `Move ${s.title} up`, { className: 'icon arrow', disabled: !i, onclick: () => move(i, -1) }),
-          !searching && button(`down-${s.id}`, DOWN, `Move ${s.title} down`, { className: 'icon arrow', disabled: i === ids.length - 1, onclick: () => move(i, 1) }),
-          button(`remove-${s.id}`, REMOVE, `Remove ${s.title} from the set list`, { onclick: () => change(ids.filter((x) => x !== s.id), 'add') })));
+        link.dataset.focus = `song-${s.id}`;
+        const row = el('li', {}, link, button(`remove-${s.id}`, REMOVE, `Remove ${s.title} from the set list`, { onclick: () => change(ids.filter((x) => x !== s.id), 'add') }));
         row.dataset.id = s.id;
+        if (searching || ids.length < 2) return row; // the songs between two results are hidden, so a move would look wrong
+        makeMovable(row, (dropped) => {
+          if (dropped) save({ songs: [...row.parentNode.children].map((li) => li.dataset.id) });
+          if (row.isConnected) draw([]);
+        });
+        link.setAttribute('aria-keyshortcuts', 'Alt+ArrowUp Alt+ArrowDown'); // the same without a mouse
+        link.onkeydown = (e) => {
+          const by = e.altKey && { ArrowUp: -1, ArrowDown: 1 }[e.key];
+          if (by) { e.preventDefault(); move(i, by); }
+        };
         return row;
       })),
-      searching && !found.length ? el('p', { className: 'none' }, 'No songs found in this set list') : '',
-      add);
+      searching && !found.length ? el('p', { className: 'none' }, 'No songs found in this set list') : '');
     if (focus !== 'search') app.replaceChildren(
       el('div', { className: 'bar' },
         el('button', { onclick: () => go('/sets') }, 'Set lists'),
-        findSet(set.id) && el('button', { className: editing ? 'push' : 'push wide-only', onclick: () => {
+        findSet(set.id) && el('button', { className: 'push', onclick: () => {
           if (!confirm(`Delete "${setName(set)}"? The songs stay. You cannot undo this.`)) return;
           // Keep an empty marker, so an older backup does not bring the set list back.
           if (saveSet({ ...set, name: '', songs: [], shifts: {}, deleted: true })) location.replace('#/sets');
-        } }, 'Delete'),
-        findSet(set.id) && el('button', { className: `narrow-only ${editing ? 'main' : 'push'}`, 'data-focus': 'edit', onclick: () => { editing = !editing; draw(['edit']); } }, editing ? 'Done' : 'Edit')),
+        } }, 'Delete')),
       el('div', { className: 'set-name' }, name),
       songs.some((s) => !s.deleted) && searchField(query, (text) => { query = text; draw('search'); }), // keeps this field, and draws only the results
       results);
@@ -801,7 +832,8 @@ function showSong(id) {
   app.replaceChildren(el('div', { className: `song ${localStorage.getItem(NO_BAR) ? 'no-bar' : ''} ${menuOpen ? 'menu' : ''} ${sections ? '' : 'no-sections'} ${inColumns ? 'columns' : ''}` },
     el('header', { className: 'head' },
       el('h1', {}, song.title),
-      song.artist && el('p', { className: 'artist' }, song.artist)),
+      song.artist && el('p', { className: 'artist' }, song.artist),
+      !notesOpen && song.notes.trim() && el('p', { className: 'song-note', onclick: () => notesButton.click() }, song.notes.trim())),
     el('div', {
       className: 'sheet',
       onpointerdown: (e) => { aimed = menuOpen ? null : e.target.closest('.line-edit') ? null : sheet.aim(e.clientX, e.clientY); },

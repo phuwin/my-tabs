@@ -52,7 +52,7 @@ Type in the search field above the song list. The app looks in the titles, the a
 
 Capital letters, accents and punctuation make no difference. For example, `dont` finds "Don't".
 
-A set list has the same search field. It shows the matching songs in the set list, and below them the matching songs that you can add. The arrow buttons for the order come back when you clear the search field.
+A set list has the same search field. It shows the matching songs that you can add, and below them the matching songs in the set list. To change the order again, clear the search field.
 
 ![A search for a word in the lyrics. The app marks the word in each song that it finds.](screenshots/search.png)
 
@@ -83,7 +83,9 @@ A set list keeps songs in the order that you play them. You can have more than o
 1. Press **Set lists** on the song list. On a phone, this button is at the bottom.
 2. Press **New set list** and type a name.
 3. Open **Add songs** and press each song.
-4. Drag the arrow with two points to change the order. On a wide screen, you can also press the arrow buttons. On a phone, press **Edit** first. Press the trash can to delete a song from the set list. The song stays in the app.
+4. Drag a song to change the order. On a phone, hold the song for a moment, and then drag it. With a keyboard, select the song, hold **Alt** and press the up or down arrow key. To delete a song from the set list, press the trash can. The song stays in the app.
+
+Each row shows the key and the start of your notes for the song. The song page shows the notes below the title. Press the notes to read or change all of them.
 
 Open a song from the set list. The controls show the place of the song, such as **2 of 8**, between the **Previous** and **Next** buttons. On a phone, a button below the song also opens the next song.
 

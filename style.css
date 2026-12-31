@@ -103,28 +103,20 @@ button:disabled { opacity: .4; cursor: default; }
   .home-bar .more .icon { flex-direction: row-reverse; justify-content: space-between; }
 }
 
-/* All songs */
-.songs { list-style: none; margin: 2vh 0 20vh; padding: 0; border-top: 2px solid var(--ink); }
-.songs a {
-  display: flex; align-items: baseline; justify-content: space-between; gap: 24px;
-  padding: 10px var(--edge); color: inherit; text-decoration: none;
-  font: 1000 calc(var(--zoom, 1) * clamp(30px, 5vw, 60px))/1.08 var(--font); letter-spacing: -.02em;
+/* Lists. No lines: the space keeps the rows apart, and each row lights up under the pointer. */
+.songs { --inside: 16px; list-style: none; margin: 0 0 20vh; padding: 0 calc(var(--edge) - var(--inside)); }
+@media (max-width: 699px) { .songs { --inside: calc(var(--edge) - 7px); } } /* keeps the light row away from the edge of the screen */
+.songs li { break-inside: avoid; border-radius: var(--round); }
+.songs a, .songs label, .songs li > button {
+  display: block; width: 100%; padding: 12px var(--inside) 14px; border: 0; border-radius: var(--round); color: inherit; text-align: left; text-decoration: none; overflow-wrap: anywhere; cursor: pointer;
+  font: 1000 calc(var(--zoom, 1) * clamp(27px, 3.2vw, 42px))/1.08 var(--font); letter-spacing: -.02em;
 }
-.songs a span:first-child { overflow-wrap: anywhere; }
-.songs small { display: block; color: var(--soft); font: 500 calc(var(--zoom, 1) * 20px)/1.3 var(--font); letter-spacing: 0; }
-.songs .opens { flex: 1; min-width: 0; } /* no artist: the first words of the lyrics, cut if the row is too short */
-.opens b { font-weight: inherit; }
-.songs .opens small { font-style: italic; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-@media (min-width: 700px) { .opens { display: flex; align-items: baseline; gap: 18px; } .songs .opens small { flex: 1; min-width: 0; margin: 0; } }
-.songs a > span:last-child { color: var(--ink); }
-.songs li { border-bottom: 2px solid var(--ink); }
-.songs a:hover { background: var(--field); }
-.songs.library { margin-top: 0; padding: 0 calc(var(--edge) - 16px); border: 0; } /* no lines. The space keeps the songs apart */
-.library li { border: 0; break-inside: avoid; }
-.library a { display: block; padding: 12px 16px 14px; border-radius: var(--round); font-size: calc(var(--zoom, 1) * clamp(27px, 3.2vw, 42px)); }
-.songs.library small { display: block; margin: 2px 0 0; }
-.library .opens { display: block; }
-@media (min-width: 900px) { .songs.library { columns: 2; column-gap: 20px; } .library a { padding-block: 16px 18px; } }
+.songs small { display: block; margin-top: 2px; color: var(--soft); font: 500 calc(var(--zoom, 1) * 20px)/1.3 var(--font); letter-spacing: 0; }
+.songs .found { font-style: italic; }
+.songs .opening { font-style: italic; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } /* no artist: the first words of the lyrics */
+@media (hover: hover) { .songs li:hover { background: var(--field); } }
+.library a:active, .library li > button:active { background: var(--field); }
+@media (min-width: 900px) { .library { columns: 2; column-gap: 20px; } .songs a, .songs label, .songs li > button { padding-block: 16px 18px; } }
 .empty { padding: 12vh var(--edge); max-width: 900px; }
 .empty h1 { font: 1000 clamp(38px, 7vw, 84px)/1 var(--font); letter-spacing: -.02em; margin-bottom: 20px; }
 .empty button { margin-top: 24px; }
@@ -138,7 +130,6 @@ button:disabled { opacity: .4; cursor: default; }
   font-size: 20px; -webkit-appearance: none; appearance: none;
 }
 .search input::placeholder { color: var(--soft); opacity: 1; }
-.songs .found, .add .found { display: block; margin-left: 0; font-style: italic; }
 .none { padding: 18px var(--edge); font-size: 20px; font-weight: 600; }
 
 mark { color: var(--ground); background: var(--ink); border-radius: 3px; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
@@ -147,13 +138,10 @@ mark { color: var(--ground); background: var(--ink); border-radius: 3px; -webkit
 .pick-options { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; padding: 0 var(--edge); }
 .pick-options button { min-width: 132px; } /* the same width for both names */
 .formats { display: flex; flex-wrap: wrap; gap: 0 20px; }
-.pick label {
-  display: flex; align-items: center; gap: 16px; padding: 10px var(--edge); cursor: pointer;
-  font: 1000 calc(var(--zoom, 1) * clamp(24px, 4vw, 44px))/1.08 var(--font); letter-spacing: -.02em;
-}
-.pick label span { min-width: 0; overflow-wrap: anywhere; }
-.pick input { flex: none; width: 28px; height: 28px; margin: 0; accent-color: var(--ink); }
-@media (hover: hover) { .pick label:hover { background: var(--field); } }
+.pick { margin-top: 10px; }
+.pick label { display: flex; align-items: flex-start; gap: 16px; }
+.pick label span { min-width: 0; }
+.pick input { flex: none; width: 28px; height: 28px; margin: 2px 0 0; accent-color: var(--ink); }
 
 /* A set list */
 .set-name { padding: 0 var(--edge) 10px; }
@@ -162,37 +150,29 @@ mark { color: var(--ground); background: var(--ink); border-radius: 3px; -webkit
   font: 1000 clamp(26px, 4vw, 44px)/1.2 var(--font);
 }
 .set-name input::placeholder { color: var(--soft); opacity: .7; }
-.set { margin-bottom: 0; }
 .set:empty { display: none; }
-.set li { display: flex; align-items: center; }
-.set a { flex: 1; min-width: 0; font-size: calc(var(--zoom, 1) * clamp(24px, 4vw, 44px)); gap: 12px; }
+.set li { display: flex; align-items: center; padding-right: 8px; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.set a { display: flex; align-items: baseline; gap: 12px; flex: 1; min-width: 0; }
 .set a::before { content: attr(data-place); color: var(--soft); min-width: 1.2em; }
-.set a span:first-of-type { flex: 1; min-width: 0; }
-.order { display: flex; gap: 6px; padding: 6px var(--edge) 6px 0; }
-.order button { width: 44px; padding: 0; }
-.grip { display: grid; place-items: center; width: 44px; min-height: 44px; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
-.grip svg { width: 24px; height: 24px; fill: currentColor; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; }
-.set .dragged { position: relative; z-index: 1; background: var(--field); box-shadow: 0 -2px 0 var(--ink), 0 6px 18px #0006; }
-.dragged .grip { cursor: grabbing; }
-.add { padding: 18px var(--edge) 20vh; }
-.add summary { padding: 8px 0; font-size: 22px; font-weight: 800; cursor: pointer; }
-.add ul { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 8px; }
-.add li button { width: 100%; text-align: left; font-size: 20px; overflow-wrap: anywhere; }
-.add small { margin-left: 12px; color: var(--soft); font-size: 16px; font-weight: 500; }
+.set a > span { flex: 1; min-width: 0; }
+.headline { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 16px; }
+.headline > span { min-width: 0; }
+.set .set-note { flex: 1 1 8em; min-width: 0; margin: 0; color: var(--ink); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } /* no room beside the title: it gets its own line */
+.in-key { white-space: nowrap; margin-left: .4em; padding: .1em .35em; border-radius: 6px; color: var(--ground); background: var(--ink); font-size: .62em; line-height: 1.15; letter-spacing: 0; vertical-align: .16em; }
+.set li > button { flex: none; width: 48px; min-height: 48px; padding: 0; border: 0; text-align: center; display: grid; place-items: center; }
+.set li > button:hover { background: var(--ground); }
+.set .dragged { position: relative; z-index: 1; background: var(--field); box-shadow: 0 8px 24px #0006; }
+.dragged, .dragged * { cursor: grabbing; }
+.add { padding-bottom: 10px; }
+.add summary { width: fit-content; margin: 0 var(--edge); padding: 8px 0; font-size: 22px; font-weight: 800; cursor: pointer; }
+.add .note { padding: 0 var(--edge); }
+.add .songs { margin: 4px 0 0; }
+.add li > button { display: flex; gap: .3em; padding-block: 10px 12px; font-size: calc(var(--zoom, 1) * clamp(22px, 2.4vw, 30px)); }
+.add li > button span:last-child { min-width: 0; }
+.add small { font-size: calc(var(--zoom, 1) * 17px); }
 @media (max-width: 699px) {
-  /* One row for each song. Edit shows the buttons in the place of the key. */
-  .set small { font-size: calc(var(--zoom, 1) * 16px); }
-  .set:not(.editing) .order, .set.editing a > span:last-child { display: none; }
-  .set.editing a { padding-right: 12px; font-size: calc(var(--zoom, 1) * 19px); }
-  .set.editing li { position: relative; }
-  .set.editing .order { gap: 2px; margin: 4px var(--edge) 4px 0; padding: 0; background: var(--ink); border: 2px solid var(--ink); border-radius: var(--round); overflow: hidden; }
-  .set.editing .arrow:not(:focus-visible) { position: absolute; width: 1px; min-height: 0; height: 1px; clip-path: inset(50%); }
-  .set.editing .order .grip { width: 48px; background: var(--ground); }
-  .set.editing .order button:not(.arrow) { width: 48px; }
-  .set.editing .order button { border: 0; border-radius: 0; background: var(--ground); }
-  .set.editing .order button:disabled { opacity: 1; }
-  .set.editing .order button:disabled svg { opacity: .35; }
-  .set.editing .order button:focus-visible { outline-offset: -3px; }
+  .set a { padding-right: 8px; font-size: calc(var(--zoom, 1) * 22px); }
+  .set small { font-size: calc(var(--zoom, 1) * 17px); }
 }
 
 /* Song */
@@ -200,6 +180,10 @@ mark { color: var(--ground); background: var(--ink); border-radius: 3px; -webkit
 .head { padding: 2vh var(--edge) 4vh; }
 .head h1 { font: 1000 calc(var(--zoom, 1) * clamp(34px, 5.6vw, 72px))/.98 var(--font); letter-spacing: -.02em; overflow-wrap: anywhere; }
 .artist { color: var(--soft); font-size: calc(var(--zoom, 1) * 21px); margin-top: 6px; }
+.song-note { /* the start of the notes. A tap opens all of them */
+  flex: 0 0 100%; max-width: 70ch; margin-top: 6px; color: var(--soft); font-size: calc(var(--zoom, 1) * 20px); font-weight: 600; line-height: 1.3; white-space: pre-line; overflow-wrap: anywhere; cursor: pointer;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden;
+}
 
 .song { touch-action: pan-x pan-y; } /* a pinch changes the text size, see app.js */
 .sheet { padding: 0 var(--edge) 60vh; font-size: calc(var(--zoom, 1) * clamp(19px, 2.3vw, 29px)); font-weight: 600; }
@@ -218,20 +202,19 @@ mark { color: var(--ground); background: var(--ink); border-radius: 3px; -webkit
 .section { color: var(--soft); font-weight: 600; margin: .6em 0 .3em; }
 /* Wide screen: the artist sits next to the title, in the list and on the song page. */
 @media (min-width: 700px) {
-  .songs small { display: inline; margin-left: 16px; }
   .head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 16px; }
 }
 /* Columns: the whole song on a wide screen. app.js finds the size and the number of columns. */
 @media (min-width: 700px) {
-  .columns .head { padding: 16px var(--edge) 14px; display: flex; align-items: baseline; gap: 16px; }
+  .columns .head { padding: 16px var(--edge) 14px; display: flex; align-items: baseline; gap: 0 16px; }
   .columns .head h1 { font-size: 38px; } /* fixed, so a new text size leaves the same room for the song */
   .columns .artist { font-size: 21px; }
+  .columns .song-note { font-size: 20px; -webkit-line-clamp: 2; }
   .columns .sheet { font-size: var(--screen-size, calc(var(--zoom, 1) * clamp(19px, 2.3vw, 29px))); columns: var(--screen-columns, 1); column-gap: 32px; padding-bottom: var(--room, 0px); }
   .columns .line, .columns .text { break-inside: avoid; }
   .columns .section { break-after: avoid; margin-top: 0; }
 }
 @media (max-width: 699px) { .wide-only { display: none; } }
-@media (min-width: 700px) { .narrow-only { display: none; } }
 .no-sections .section, .no-sections .label { display: none; }
 .gap { height: 1em; }
 .group { display: flow-root; margin-bottom: calc(var(--gap, 0) * 1em); }
