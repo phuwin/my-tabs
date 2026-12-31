@@ -1,6 +1,6 @@
 # My Tab
 
-My Tab is a chord book for one musician. It keeps your songs with the chords above the words. It also changes the key of a song.
+My Tab is a chord book for one musician. It keeps your songs with the chords above the words. It finds songs by title, artist or lyrics, and it keeps set lists. It also changes the key of a song.
 
 My Tab is a web app. It has no account, no server database and no dependencies.
 
@@ -44,6 +44,14 @@ An empty line starts a new paragraph. A name in brackets, such as `[Chorus]`, is
 
 ![The song list. Each song shows its key.](screenshots/songs.png)
 
+## Find a song
+
+Type in the search field above the song list. The app looks in the titles, the artists and the lyrics. It shows the songs with a matching title or artist first. If the match is in the lyrics, the app also shows that line. The app marks the matching words.
+
+Capital letters, accents and punctuation make no difference. For example, `dont` finds "Don't".
+
+A set list has the same search field. It shows the matching songs in the set list, and below them the matching songs that you can add. The arrow buttons for the order come back when you clear the search field.
+
 ## Change the key
 
 Press **−** or **+** below the key name. Each press moves the song by one semitone. The app keeps the original text, so you can always go back to the original key.
@@ -63,6 +71,21 @@ Press **Undo** to go back to the text before your last line change. Press **Redo
 The **Edit** button opens the title, the artist, the original key and the full text. On a phone, the name of this button is **Edit raw texts**.
 
 ![A line that is open for a change. The caret is before a chord.](screenshots/edit.png)
+
+## Make a set list
+
+A set list keeps songs in the order that you play them. You can have more than one set list, and a song can be in all of them.
+
+1. Press **Set lists** on the song list.
+2. Press **New set list** and type a name.
+3. Open **Add songs** and press each song.
+4. Press the arrow buttons to change the order. Press the cross to delete a song from the set list. The song stays in the app.
+
+Open a song from the set list. The controls show the place of the song, such as **2 of 8**, between the **Previous** and **Next** buttons. On a phone, a button below the song also opens the next song.
+
+When you change the key of a song from a set list, only that set list gets the new key. Press **Save key to song** to give the song the same key. If you do not change the key in a set list, the set list uses the key of the song.
+
+If you delete a set list, the songs stay.
 
 ## Print a song
 
@@ -88,7 +111,7 @@ You can change the key, the direction, the columns, the text size and the chord 
 
 The songs stay in the browser. If you delete the browser data, you delete the songs.
 
-1. Press the down arrow button on the song list. The browser downloads a JSON file.
+1. Press the down arrow button on the song list. The browser downloads a JSON file with your songs and set lists.
 2. Put the file in a safe place, such as Google Drive.
 
 To get the songs back, press the up arrow button and select the file. The backup does not include the changes that you make in the print preview.
@@ -103,7 +126,7 @@ You need Node.js. Run this command:
 node test.mjs
 ```
 
-The command tests the chord names, the key changes, the song text and the backup.
+The command tests the chord names, the key changes, the song text, the search and the backup.
 
 ## Files
 

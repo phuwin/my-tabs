@@ -113,6 +113,41 @@ const own = { columns: false, sections: false, zoom: 1.4, chords: 0.7, print: { 
 assert.deepEqual(file([s('a', 1, { look: own })])[0].look, own);
 assert.equal(m.readLook({ zoom: 1.4 }).chords, 1.4);
 assert.equal(file([s('a', 1, { notes: 'Capo 2' })])[0].notes, 'Capo 2');
+// Search
+const library = [
+  { id: 'lyric', title: 'First', artist: 'Someone', text: "[Chorus]\n[G]Morning came in side[D]ways\nDon't stop now" },
+  { id: 'title', title: 'Morning Came', artist: 'Åke Band', text: 'G\nHello' },
+];
+const search = (q) => m.findSongs(library, q).map((r) => r.song.id).join(' ');
+assert.equal(search(''), 'lyric title');
+assert.equal(search(' ?! '), 'lyric title');
+assert.equal(search('MORNING came'), 'title lyric'); // titles first
+assert.equal(search('ake morning'), 'title'); // the artist and the title together, without the accent
+assert.equal(search('sideways'), 'lyric'); // a chord inside the word
+assert.equal(search('sideways dont'), 'lyric'); // over the end of a line
+assert.equal(search('chorus'), ''); // not a lyric
+assert.equal(m.findSongs(library, 'dont stop')[0].line, "Don't stop now");
+assert.equal(m.findSongs(library, 'sideways dont')[0].line, 'Morning came in sideways');
+library[0].text = 'New words';
+assert.equal(search('new words'), 'lyric');
+
+const marks = (...args) => m.markMatches(...args).map(([part, hit]) => (hit ? `<${part}>` : part)).join('');
+assert.equal(marks('Hello', ''), 'Hello');
+assert.equal(marks("Don't stop, now", 'dont STOP', true), "<Don't stop>, now");
+assert.equal(marks('Åke Band', 'band ake'), '<Åke> <Band>');
+assert.equal(marks('A\u030Ake', 'ak'), '<A\u030Ak>e'); // an accent as its own character
+assert.equal(marks('Morning, came', 'morning came', true), '<Morning, came>');
+assert.equal(marks('came in sideways', 'sideways dont stop', true), 'came in <sideways>'); // goes on in the next line
+assert.equal(marks('la la la', 'la'), '<la> <la> <la>');
+assert.equal(marks('🎸 Song', 'song'), '🎸 <Song>');
+
+// Set lists in the backup
+const setFile = (sets) => m.readSets(JSON.stringify({ app: 'my-tab', songs: [], sets }));
+assert.deepEqual(setFile(undefined), []); // a backup from before set lists
+assert.deepEqual(setFile([{ id: 'x' }, null, { id: 'gig', songs: ['b', 'a', 'b', 7], shifts: { a: 14, b: 'x', gone: 1 }, updatedAt: 1 }]), [{ id: 'gig', name: '', updatedAt: 1, songs: ['b', 'a'], shifts: { a: 2 } }]);
+const gig = (updatedAt, songs, extra) => ({ id: 'gig', name: 'Gig', songs, updatedAt, ...extra });
+assert.deepEqual(m.mergeSongs([gig(2, ['b', 'a'])], setFile([gig(1, ['a'])])).songs[0].songs, ['b', 'a']);
+assert.equal(m.mergeSongs([gig(1, ['a'])], setFile([gig(2, [], { deleted: true })])).songs[0].deleted, true);
 assert.throws(() => m.readBackup('{"songs":[]}'));
 assert.throws(() => file([{ id: 'x' }]));
 

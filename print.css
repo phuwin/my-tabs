@@ -5,7 +5,7 @@
 html, body { background: #fff; color: #000; }
 html:has(#app .side), body:has(#app .side) { height: auto; margin: 0; overflow: visible; } /* all pages, not one screen */
 body { font-size: var(--size, 11pt); padding: 0; }
-.bar, .side, .corner, .notes, #status, dialog { display: none !important; }
+.bar, .side, .corner, .notes, .next-song, #status, dialog { display: none !important; }
 .song { padding: 0; }
 .head, .columns .head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 .7em; padding: 0 0 .5em; }
 .head h1, .columns .head h1 { font: 700 1.7em/1 var(--narrow); letter-spacing: 0; }

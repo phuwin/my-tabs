@@ -1,6 +1,6 @@
 import {
   readRows, toBlock, parseSong, chordsIn, guessKey, parseKey, keyName, shiftKey, transpose,
-  changeChords, readBackup, readLook, mergeSongs,
+  changeChords, findSongs, markMatches, readBackup, readSets, readLook, mergeSongs,
 } from './music.js';
 import { createSheet } from './sheet.js';
 
@@ -9,36 +9,42 @@ const statusBox = document.getElementById('status');
 
 // ponytail: localStorage holds about 5 MB, over a thousand songs. Move to IndexedDB if that fills up.
 const SONGS = 'my-tab-songs', DIRTY = 'my-tab-dirty', ZOOM = 'my-tab-zoom', NOTES = 'my-tab-notes-open', DARK = 'my-tab-dark', NO_BAR = 'my-tab-hide-controls', PAPER = 'my-tab-paper';
-let songs = load();
+let { songs, sets } = load();
 
 function load() {
   const raw = localStorage.getItem(SONGS);
-  if (!raw) return [];
+  if (!raw) return { songs: [], sets: [] };
   try {
-    return readBackup(raw);
+    return { songs: readBackup(raw), sets: readSets(raw) };
   } catch {
     localStorage.setItem(`${SONGS}-damaged-${Date.now()}`, raw); // keep it, do not overwrite it
     setTimeout(() => say('Could not read saved songs. A copy is kept in browser storage.'));
-    return [];
+    return { songs: [], sets: [] };
   }
 }
 
-function store(next, dirty) {
+function store(next, dirty, nextSets = sets) {
   try {
-    localStorage.setItem(SONGS, toFile(next));
+    localStorage.setItem(SONGS, toFile(next, nextSets));
     localStorage.setItem(DIRTY, dirty ? '1' : '');
   } catch {
     alert('This device has no space left for songs. The change is not saved. Back up now.');
     return false;
   }
   songs = next;
+  sets = nextSets;
   return true;
 }
 
-const toFile = (list) => JSON.stringify({ app: 'my-tab', songs: list }, null, 1);
+const toFile = (songs, sets) => JSON.stringify({ app: 'my-tab', songs, sets }, null, 1);
 const find = (id) => songs.find((s) => s.id === id && !s.deleted);
 const saveSong = (song) =>
   store([...songs.filter((s) => s.id !== song.id), { ...song, updatedAt: Date.now() }], true);
+const findSet = (id) => sets.find((s) => s.id === id && !s.deleted);
+const saveSet = (set) => store(songs, true, [...sets.filter((s) => s.id !== set.id), { ...set, updatedAt: Date.now() }]);
+const songsIn = (set) => set.songs.map(find).filter(Boolean); // without the songs that you deleted
+const shiftIn = (song, set) => set?.shifts[song.id] ?? song.shift; // a set list can have its own key for a song
+const setName = (set) => set.name.trim() || 'Set list';
 
 // ---------- Small helpers ----------
 
@@ -115,6 +121,8 @@ const MOON = '<path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z"/>';
 const SUN = '<circle cx="12" cy="12" r="4.5"/><path d="M12 1.5v3M12 19.5v3M1.5 12h3M19.5 12h3M4.6 4.6l2.1 2.1M17.3 17.3l2.1 2.1M4.6 19.4l2.1-2.1M17.3 6.7l2.1-2.1"/>';
 const SAVE = '<path d="M12 3v11M7 9.5l5 5 5-5M3.5 16v4.5h17V16" fill="none"/>';
 const OPEN = '<path d="M12 15V4M7 8.5l5-5 5 5M3.5 16v4.5h17V16" fill="none"/>';
+const UP = '<path d="M12 20V5M5.5 11.5L12 5l6.5 6.5" fill="none"/>', DOWN = '<path d="M12 4v15M5.5 12.5L12 19l6.5-6.5" fill="none"/>', REMOVE = '<path d="M6 6l12 12M18 6L6 18" fill="none"/>';
+const LEFT = '<path d="M15 5l-7 7 7 7" fill="none"/>', RIGHT = '<path d="M9 5l7 7-7 7" fill="none"/>';
 const PLAY = '<path d="M8 5v14l11-7z"/>', PAUSE = '<path d="M8.5 6v12M15.5 6v12" stroke-width="4"/>';
 const meter = (needle) => `<path d="M2.5 17.5a9.5 9.5 0 0 1 19 0M12 17.5l${needle}" fill="none"/><circle cx="12" cy="17.5" r=".8"/>`;
 const SLOWER = meter('-3.6-3.6'), FASTER = meter('3.6-3.6'); // a speedometer, with the needle left or right
@@ -150,33 +158,61 @@ const originalKey = (song, chords) => parseKey(song.key) ?? guessKey(chords);
 
 // ---------- All songs ----------
 
+let listQuery = ''; // stays while you look at a song, so Back returns to the same results
+
+function searchField(value, onSearch) {
+  const field = el('input', {
+    type: 'search', value, placeholder: 'Find by title, artist or lyrics', 'aria-label': 'Find songs', autocomplete: 'off', enterKeyHint: 'search',
+    oninput: () => onSearch(field.value),
+    onkeydown: (e) => { if (e.key === 'Enter' && !e.isComposing) field.blur(); }, // closes the keyboard of a phone
+  });
+  return el('div', { className: 'search' }, field);
+}
+
 function showList() {
   document.title = 'My Tab';
   const list = songs.filter((s) => !s.deleted).sort((a, b) => a.title.localeCompare(b.title));
   const picker = el('input', { type: 'file', 'aria-label': 'Restore', onchange: () => restore(picker.files[0]) });
+  const results = el('div', {});
+  const draw = () => {
+    const found = findSongs(list, listQuery);
+    results.replaceChildren(found.length
+      ? el('ul', { className: 'songs' }, ...found.map(({ song, line }) => el('li', {}, songLink(song, `#/song/${song.id}`, { query: listQuery, line }))))
+      : el('p', { className: 'none', role: 'status' }, 'No songs found'));
+  };
+  if (list.length) draw();
   app.replaceChildren(
     el('div', { className: 'bar' },
       el('button', { className: 'main', onclick: () => go('/edit/new') }, 'Add song'),
+      el('button', { onclick: () => go('/sets') }, 'Set lists'),
       el('span', { className: 'note push' }, localStorage.getItem(DIRTY) ? 'Changes since last backup' : ''),
       themeButton(),
       el('div', { className: 'joined' },
         setIcon(el('button', { className: 'icon', onclick: backUp, disabled: !songs.length }), SAVE, 'Back up'),
         setIcon(el('label', { className: 'file icon' }, picker), OPEN, 'Restore'))),
-    list.length
-      ? el('ul', { className: 'songs' }, ...list.map((s) => {
-        const chords = chordsIn(parseSong(s.text));
-        return el('li', {}, el('a', { href: `#/song/${s.id}` },
-          el('span', {}, s.title, s.artist && el('small', {}, s.artist)),
-          el('span', {}, chords.length ? keyName(shiftKey(originalKey(s, chords), s.shift)) : '')));
-      }))
-      : el('div', { className: 'empty' },
+    ...(list.length ? [searchField(listQuery, (text) => { listQuery = text; draw(); }), results]
+      : [el('div', { className: 'empty' },
         el('h1', {}, 'No songs on this device'),
         el('p', {}, 'Copy a song with chords above the lyrics, then paste it here. If you have a backup file, use Restore.'),
-        el('button', { className: 'main', onclick: () => go('/edit/new') }, 'Paste a song')));
+        el('button', { className: 'main', onclick: () => go('/edit/new') }, 'Paste a song'))]));
+}
+
+// The title, the artist and the lyric line that the search found, with the matches marked.
+function songNames(s, query = '', line) {
+  const marked = (text, isLine) => markMatches(text, query, isLine).map(([part, hit]) => (hit ? el('mark', {}, part) : part));
+  const name = (text) => (line ? [text] : marked(text)); // with a line, the match is only in the lyrics
+  return [...name(s.title), s.artist && el('small', {}, ...name(s.artist)), line && el('small', { className: 'found' }, ...marked(line, true))];
+}
+
+function songLink(s, href, { query, line, shift = s.shift } = {}) {
+  const chords = chordsIn(parseSong(s.text));
+  return el('a', { href },
+    el('span', {}, ...songNames(s, query, line)),
+    el('span', {}, chords.length ? keyName(shiftKey(originalKey(s, chords), shift)) : ''));
 }
 
 async function backUp() {
-  const file = new File([toFile(songs)], 'my-tab-songs.json', { type: 'application/json' });
+  const file = new File([toFile(songs, sets)], 'my-tab-songs.json', { type: 'application/json' });
   // Tablets get the share sheet, which offers Google Drive. A Mac gets a download.
   if (matchMedia('(pointer: coarse)').matches && navigator.canShare?.({ files: [file] })) {
     try {
@@ -197,17 +233,116 @@ async function backUp() {
 
 async function restore(file) {
   if (!file) return;
-  let result;
+  let result, setResult;
   try {
-    result = mergeSongs(songs, readBackup(await file.text()));
+    const text = await file.text();
+    result = mergeSongs(songs, readBackup(text));
+    setResult = mergeSongs(sets, readSets(text));
   } catch {
     showList();
     say('This file is not a My Tab backup. Nothing changed.');
     return;
   }
-  if (!store(result.songs, result.unsaved)) return;
+  if (!store(result.songs, result.unsaved || setResult.unsaved, setResult.songs)) return;
   showList();
-  say(result.changed ? `Songs changed: ${result.changed}` : 'You already have the newest songs');
+  const changes = [result.changed && `Songs changed: ${result.changed}`, setResult.changed && `Set lists changed: ${setResult.changed}`].filter(Boolean);
+  say(changes.join('. ') || 'You already have the newest songs');
+}
+
+// ---------- Set lists ----------
+
+function showSets() {
+  document.title = 'Set lists';
+  const list = sets.filter((s) => !s.deleted).sort((a, b) => setName(a).localeCompare(setName(b)));
+  app.replaceChildren(
+    el('div', { className: 'bar' },
+      el('button', { onclick: () => go('/') }, 'All songs'),
+      el('button', { className: 'main', onclick: () => go('/set/new') }, 'New set list')),
+    list.length
+      ? el('ul', { className: 'songs' }, ...list.map((s) => el('li', {}, el('a', { href: `#/set/${s.id}` },
+        el('span', {}, setName(s)), el('span', { 'aria-label': `${songsIn(s).length} songs` }, `${songsIn(s).length}`)))))
+      : el('div', { className: 'empty' },
+        el('h1', {}, 'No set lists'),
+        el('p', {}, 'A set list keeps songs in the order that you play them.')));
+}
+
+function showSet(id) {
+  // A new set list is saved with its first name or song, so an empty one leaves nothing behind.
+  const set = findSet(id) ?? (id === 'new' && { id: crypto.randomUUID(), name: '', songs: [], shifts: {} });
+  if (!set) return location.replace('#/sets');
+  let adding = !songsIn(set).length;
+  let query = '';
+  const save = (change) => {
+    if (!saveSet({ ...set, ...change })) return false;
+    Object.assign(set, change);
+    if (location.hash === '#/set/new') {
+      history.replaceState(null, '', `#/set/${set.id}`);
+      shown = location.hash;
+    }
+    document.title = setName(set);
+    return true;
+  };
+  const results = el('div', {});
+  const draw = (focus) => {
+    const y = scroller().scrollTop;
+    document.title = setName(set);
+    const list = songsIn(set);
+    const ids = list.map((s) => s.id);
+    const change = (next, ...focus) => {
+      const shifts = Object.fromEntries(Object.entries(set.shifts).filter(([id]) => next.includes(id))); // a removed song loses its key here
+      if (save({ songs: next, shifts })) draw(focus);
+    };
+    const move = (i, by) => {
+      const next = [...ids];
+      [next[i], next[i + by]] = [next[i + by], next[i]];
+      change(next, `${by < 0 ? 'up' : 'down'}-${ids[i]}`, `${by < 0 ? 'down' : 'up'}-${ids[i]}`);
+    };
+    const button = (name, icon, label, props) => {
+      const b = setIcon(el('button', { className: 'icon', ...props }), icon, label);
+      b.dataset.focus = name;
+      return b;
+    };
+    const others = songs.filter((s) => !s.deleted && !ids.includes(s.id)).sort((a, b) => a.title.localeCompare(b.title));
+    const searching = !!query.trim();
+    const found = findSongs(list, query), foundOthers = findSongs(others, query);
+    const name = el('input', { value: set.name, placeholder: 'Name, such as Friday gig', 'aria-label': 'Name of the set list', oninput: () => save({ name: name.value }) });
+    const add = el('details', { className: 'add', open: adding || searching, ontoggle: () => { if (!searching) adding = add.open; } },
+      el('summary', { 'data-focus': 'add' }, 'Add songs'),
+      foundOthers.length
+        ? el('ul', {}, ...foundOthers.map(({ song: s, line }) => el('li', {}, el('button', { onclick: () => change([...ids, s.id], 'add') },
+          '+ ', ...songNames(s, query, line)))))
+        : others.length ? el('p', { className: 'note' }, 'No other songs found.') : el('p', { className: 'note' }, songs.some((s) => !s.deleted) ? 'All your songs are in this set list.' : 'You have no songs yet. Add a song first.'));
+    results.replaceChildren(
+      el('ol', { className: 'songs set' }, ...found.map(({ song: s, line }) => {
+        const i = ids.indexOf(s.id);
+        const link = songLink(s, `#/song/${s.id}/${set.id}`, { query, line, shift: shiftIn(s, set) });
+        link.dataset.place = i + 1;
+        return el('li', {}, link, el('div', { className: 'order' },
+          // The songs between two results are hidden, so a move would look wrong.
+          !searching && button(`up-${s.id}`, UP, `Move ${s.title} up`, { disabled: !i, onclick: () => move(i, -1) }),
+          !searching && button(`down-${s.id}`, DOWN, `Move ${s.title} down`, { disabled: i === ids.length - 1, onclick: () => move(i, 1) }),
+          button(`remove-${s.id}`, REMOVE, `Remove ${s.title} from the set list`, { onclick: () => change(ids.filter((x) => x !== s.id), 'add') })));
+      })),
+      searching && !found.length ? el('p', { className: 'none' }, 'No songs found in this set list') : '',
+      add);
+    if (focus !== 'search') app.replaceChildren(
+      el('div', { className: 'bar' },
+        el('button', { onclick: () => go('/sets') }, 'Set lists'),
+        findSet(set.id) && el('button', { className: 'push', onclick: () => {
+          if (!confirm(`Delete "${setName(set)}"? The songs stay. You cannot undo this.`)) return;
+          // Keep an empty marker, so an older backup does not bring the set list back.
+          if (saveSet({ ...set, name: '', songs: [], shifts: {}, deleted: true })) location.replace('#/sets');
+        } }, 'Delete')),
+      el('div', { className: 'set-name' }, name),
+      songs.some((s) => !s.deleted) && searchField(query, (text) => { query = text; draw('search'); }), // keeps this field, and draws only the results
+      results);
+    if (Array.isArray(focus)) {
+      const nodes = [...app.querySelectorAll('[data-focus]')];
+      focus.map((f) => nodes.find((n) => n.dataset.focus === f && !n.disabled)).find(Boolean)?.focus({ preventScroll: true });
+      scroller().scrollTop = y;
+    }
+  };
+  draw();
 }
 
 // ---------- Song ----------
@@ -274,6 +409,7 @@ const undo = () => travel(undos, redos);
 const redo = () => travel(redos, undos);
 
 let current = null; // { id, step(n) } while a song is open
+let openSet = null; // the id of the set list that the open song came from
 
 function showSong(id) {
   const song = find(id);
@@ -283,13 +419,18 @@ function showSong(id) {
   const blocks = rows.map((row) => ({ ...toBlock(row), row }));
   const chords = chordsIn(blocks);
   const from = originalKey(song, onPaper ? chordsIn(parseSong(song.text)) : chords);
-  const key = shiftKey(from, song.shift);
+  const set = findSet(openSet);
+  const order = set ? songsIn(set) : [];
+  const place = order.findIndex((s) => s.id === id);
+  const shift = place < 0 ? song.shift : shiftIn(song, set);
+  const key = shiftKey(from, shift);
 
-  const semitones = song.shift > 0 ? `+${song.shift}` : song.shift < 0 ? `−${-song.shift}` : '0';
+  const semitones = shift > 0 ? `+${shift}` : shift < 0 ? `−${-shift}` : '0';
 
-  const setShift = (shift) => {
+  const setShift = (n) => {
     const focused = document.activeElement?.dataset?.focus;
-    if (saveSong({ ...song, shift: shift % 12 })) showSong(id);
+    const saved = place < 0 ? saveSong({ ...song, shift: n % 12 }) : saveSet({ ...set, shifts: { ...set.shifts, [id]: n % 12 } });
+    if (saved) showSong(id);
     if (focused) app.querySelector(`[data-focus="${focused}"]`)?.focus({ preventScroll: true });
   };
   const saveLook = (change) => saveSong(Object.assign(song, { look: { ...song.look, ...change } }));
@@ -298,7 +439,12 @@ function showSong(id) {
     if (saveLook(change)) showSong(id);
     if (focused) app.querySelector(`[data-focus="${focused}"]`)?.focus({ preventScroll: true });
   };
-  current = { id, look: () => song.look, saveLook, setLook, step: (n) => setShift(song.shift + n) };
+  current = { id, look: () => song.look, saveLook, setLook, step: (n) => setShift(shift + n) };
+
+  // Previous and Next take the place of this page in the history, so a swipe back goes to the set list.
+  const nextSong = place < 0 ? undefined : order[place + 1];
+  const visit = (s) => location.replace(`#/song/${s.id}/${set.id}`);
+  const setButton = (icon, label, s) => setIcon(el('button', { disabled: !s, onclick: () => visit(s) }), icon, s ? `${label}: ${s.title}` : `${label} song`);
 
   const button = (name, props, ...children) => {
     const b = el('button', props, ...children);
@@ -306,7 +452,7 @@ function showSong(id) {
     return b;
   };
 
-  const nameOf = ({ text, chord }) => (chord ? transpose(chord, song.shift, key) : text);
+  const nameOf = ({ text, chord }) => (chord ? transpose(chord, shift, key) : text);
   const chordNode = (piece) => {
     const node = el('span', { className: piece.chord ? 'chord' : piece.label ? 'chord mark label' : 'chord mark' }, nameOf(piece));
     return node;
@@ -467,17 +613,26 @@ function showSong(id) {
         if (aimed && !e.target.closest('.line-edit') && getSelection().isCollapsed) sheet.openRow(aimed);
       },
     },
-      song.shift !== 0 && blocks.some((b) => b.type === 'tab')
+      shift !== 0 && blocks.some((b) => b.type === 'tab')
         && el('p', { className: 'warn' }, `Tab numbers stay in ${keyName(from)}. Only chord names change.`),
       ...groups.map(groupNode)),
+    nextSong && el('button', { className: 'next-song', onclick: () => visit(nextSong) }, `Next: ${nextSong.title}`), // on a phone, below the song
     notes,
     el('aside', { className: 'side', 'aria-label': 'Controls' },
-      el('div', { className: 'joined home' }, button('back', { onclick: () => go('/') }, 'Back'), themeButton()),
+      el('div', { className: 'joined home' }, button('back', { onclick: () => go(place < 0 ? '/' : `/set/${set.id}`) }, 'Back'), themeButton()),
+      place >= 0 && el('div', { className: 'set-place icon', role: 'group', 'aria-label': setName(set) },
+        setButton(LEFT, 'Previous', order[place - 1]),
+        el('span', {}, `${place + 1} of ${order.length}`),
+        setButton(RIGHT, 'Next', nextSong)),
       chords.length > 0 && el('div', { className: 'key' },
         el('output', { className: 'now', 'aria-label': 'Key and semitones' }, keyName(key), el('small', {}, semitones)),
         el('div', { className: 'joined' },
           button('down', { 'aria-label': 'One semitone down', onclick: () => current.step(-1) }, '−'),
           button('up', { 'aria-label': 'One semitone up', onclick: () => current.step(1) }, '+'))),
+      place >= 0 && chords.length > 0 && button('save-key', {
+        disabled: shift === song.shift,
+        onclick: () => { if (saveSong({ ...song, shift })) { showSong(id); say(`${keyName(key)} is now the key of the song`); } },
+      }, 'Save key to song'),
       notesButton,
       sizeControl(),
       hasSections && button('sections', { 'aria-pressed': sections, onclick: () => setLook({ sections: !sections }) }, ...names('Sections', 'Show section title')),
@@ -494,8 +649,8 @@ function showSong(id) {
     corner));
   const editor = {
     rows, el,
-    toShown: (chord) => transpose(chord, song.shift, key),
-    toStored: (chord) => transpose(chord, -song.shift, from),
+    toShown: (chord) => transpose(chord, shift, key),
+    toStored: (chord) => transpose(chord, -shift, from),
   };
   current.editor = editor;
   sheet = createSheet({
@@ -974,15 +1129,19 @@ function showEdit(id) {
   if (!old && id !== 'new') return location.replace('#/');
   const song = old ?? { id: crypto.randomUUID(), title: '', artist: '', text: '', notes: '', key: '', shift: 0, speed: 18, look: readLook() };
   document.title = old ? `Edit ${song.title}` : 'Add song';
+  // Leaves no second copy of a page in the history, so one swipe back always goes one page back.
+  const cameFrom = before || '#/';
+  const songPage = cameFrom.startsWith(`#/song/${song.id}`) ? cameFrom : `#/song/${song.id}`; // can include a set list
+  const shift = shiftIn(song, findSet(songPage.split('/')[3]));
 
   const title = el('input', { value: song.title, autocomplete: 'off' });
   const artist = el('input', { value: song.artist, autocomplete: 'off' });
   // The text is in the key on the screen, so a chord that you add stays what you typed.
   const from = originalKey(song, chordsIn(parseSong(song.text)));
-  const change = (value, n, to) => (song.shift ? changeChords(value, (chord) => transpose(chord, n, to)) : value);
-  const shownText = change(song.text, song.shift, shiftKey(from, song.shift));
+  const change = (value, n, to) => (shift ? changeChords(value, (chord) => transpose(chord, n, to)) : value);
+  const shownText = change(song.text, shift, shiftKey(from, shift));
   const stored = new Map(shownText.split('\n').map((line, i) => [line, song.text.split('\n')[i]])); // untouched lines keep their exact text
-  const toSong = (value) => value.split('\n').map((line) => stored.get(line) ?? change(line, -song.shift, from)).join('\n');
+  const toSong = (value) => value.split('\n').map((line) => stored.get(line) ?? change(line, -shift, from)).join('\n');
 
   const text = el('textarea', { value: shownText, 'aria-label': 'Song text', spellcheck: false, autocapitalize: 'off', placeholder: 'G            D\nPaste chords above the lyrics' });
   const auto = el('option', { value: '' });
@@ -996,8 +1155,6 @@ function showEdit(id) {
   text.oninput = updateGuess;
   updateGuess();
 
-  // Leaves no second copy of a page in the history, so one swipe back always goes one page back.
-  const cameFrom = before || '#/';
   const leave = (to) => (cameFrom === to ? history.back() : location.replace(to));
   unsavedEdit = () => title.value !== song.title || artist.value !== song.artist || text.value !== shownText || key.value !== song.key;
 
@@ -1006,7 +1163,7 @@ function showEdit(id) {
     if (!title.value.trim()) { say('Give the song a title'); return title.focus(); }
     if (!saveSong({ ...song, title: title.value.trim(), artist: artist.value.trim(), text: toSong(text.value), key: key.value })) return;
     unsavedEdit = () => false;
-    leave(`#/song/${song.id}`);
+    leave(songPage);
   };
   const remove = () => {
     if (!confirm(`Delete "${song.title}"? You cannot undo this.`)) return;
@@ -1020,14 +1177,14 @@ function showEdit(id) {
 
   app.replaceChildren(el('div', { className: 'edit' },
     el('div', { className: 'bar' },
-      el('button', { onclick: () => leave(old ? `#/song/${id}` : '#/') }, 'Cancel'),
+      el('button', { onclick: () => leave(old ? songPage : '#/') }, 'Cancel'),
       old && el('button', { onclick: remove }, 'Delete'),
       el('button', { className: 'main push', onclick: save }, 'Save')),
     el('div', { className: 'fields' },
       el('label', { className: 'title' }, 'Title', title),
       el('label', { className: 'title' }, 'Artist', artist),
       el('label', {}, 'Original key', key)),
-    el('label', { className: 'body' }, song.shift ? `Song, in ${keyName(shiftKey(from, song.shift))} (${song.shift > 0 ? '+' : '−'}${Math.abs(song.shift)}), the same as on the screen` : 'Song', text)));
+    el('label', { className: 'body' }, shift ? `Song, in ${keyName(shiftKey(from, shift))} (${shift > 0 ? '+' : '−'}${Math.abs(shift)}), the same as on the screen` : 'Song', text)));
   if (!old) title.focus();
 }
 
@@ -1035,6 +1192,14 @@ function showEdit(id) {
 
 let shown = null;
 let before = ''; // the page before this one
+function showPage() {
+  const [, page, id, set] = location.hash.split('/');
+  if (page === 'song') { openSet = set; showSong(id); }
+  else if (page === 'edit') showEdit(id);
+  else if (page === 'sets') showSets();
+  else if (page === 'set') showSet(id);
+  else showList();
+}
 function route() {
   if (location.hash === shown) return;
   if (unsavedEdit() && !confirm('Leave without saving your changes?')) {
@@ -1049,16 +1214,14 @@ function route() {
   stopScroll();
   document.activeElement?.blur();
   current = null;
+  openSet = null;
   onPaper = false;
   sizing = 'both';
   menuOpen = false;
   undos = [];
   redos = [];
   useSizes(+localStorage.getItem(ZOOM));
-  const [, page, id] = location.hash.split('/');
-  if (page === 'song') showSong(id);
-  else if (page === 'edit') showEdit(id);
-  else showList();
+  showPage();
   scroller().scrollTop = 0;
   if (current) keepAwake();
   else wakeLock?.release();
@@ -1071,9 +1234,9 @@ addEventListener('hashchange', route);
 addEventListener('beforeunload', (e) => { if (unsavedEdit()) e.preventDefault(); });
 addEventListener('storage', (e) => { // another window changed the songs
   if (e.key !== SONGS) return;
-  songs = load();
+  ({ songs, sets } = load());
   if (current) showSong(current.id);
-  else if (!location.hash.startsWith('#/edit')) showList();
+  else if (!location.hash.startsWith('#/edit')) showPage();
 });
 addEventListener('keydown', (e) => {
   const size = { '+': 0.1, '=': 0.1, '-': -0.1, _: -0.1, 0: 0 }[e.key];

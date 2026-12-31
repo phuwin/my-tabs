@@ -250,6 +250,75 @@ export function transpose(chord, shift, key) {
   return spellNote(chord.root + shift, key, true) + chord.quality + bass;
 }
 
+// ---------- Search ----------
+
+// Capitals, accents and punctuation make no difference: "dont" finds "Don't", and "mina" finds "Minä".
+const plain = (text) => text.normalize('NFD').replace(/[\p{M}'’]/gu, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+
+const lyrics = new WeakMap(); // song: its text and lines, so a new letter in the search does not read every song again
+function lyricLines(song) {
+  let known = lyrics.get(song);
+  if (known?.text !== song.text) {
+    const rows = readRows(song.text).filter((row) => ['line', 'text'].includes(toBlock(row).type)); // no section names or tabs
+    const lines = rows.map((row) => (row.pieces ? row.lyric : row.source).trim()).map((line) => ({ line, plain: plain(line) })).filter((l) => l.plain);
+    known = { text: song.text, lines, all: lines.map((l) => l.plain).join(' ') };
+    lyrics.set(song, known);
+  }
+  return known;
+}
+
+// Returns [{ song, line }]. First the songs with all the words in the title and the artist, then the songs
+// with the phrase in the lyrics. `line` is the lyric line where the phrase starts. No query returns all songs.
+export function findSongs(songs, query) {
+  const phrase = plain(query);
+  if (!phrase) return songs.map((song) => ({ song }));
+  const words = phrase.split(' '), named = [], sung = [];
+  for (const song of songs) {
+    const name = plain(`${song.title} ${song.artist}`);
+    if (words.every((w) => name.includes(w))) { named.push({ song }); continue; }
+    const { lines, all } = lyricLines(song);
+    let at = all.indexOf(phrase);
+    if (at >= 0) sung.push({ song, line: lines.find((l) => (at -= l.plain.length + 1) < 0).line });
+  }
+  return [...named, ...sung];
+}
+
+// Cuts `text` into [part, isMatch]. A name matches each word of the query. A lyric line matches the phrase,
+// or its first part if the phrase continues on the next line.
+export function markMatches(text, query, isLine) {
+  const phrase = plain(query);
+  if (!phrase) return [[text, false]];
+  let letters = ''; // the same as plain(text), and `from` has the place of each letter in `text`
+  const from = [];
+  let at = 0;
+  for (const char of text) {
+    const add = plain(char) || (/[\p{M}'’]/u.test(char) || !letters || letters.endsWith(' ') ? '' : ' ');
+    for (let i = 0; i < add.length; i++) from.push(at);
+    letters += add;
+    at += char.length;
+  }
+  let finds = isLine ? [phrase] : phrase.split(' ');
+  if (isLine && !letters.includes(phrase)) {
+    const end = letters.trimEnd();
+    let n = Math.min(phrase.length, end.length);
+    while (n && !end.endsWith(phrase.slice(0, n).trimEnd())) n--;
+    finds = n ? [phrase.slice(0, n).trimEnd()] : [];
+  }
+  const hit = new Set();
+  for (const find of finds) {
+    for (let i = letters.indexOf(find); i >= 0; i = letters.indexOf(find, i + find.length)) {
+      const stop = from[i + find.length] ?? text.length;
+      for (let k = from[i]; k < stop; k++) hit.add(k);
+    }
+  }
+  const parts = [];
+  for (let i = 0; i < text.length; i++) {
+    if (parts.length && parts.at(-1)[1] === hit.has(i)) parts.at(-1)[0] += text[i];
+    else parts.push([text[i], hit.has(i)]);
+  }
+  return parts;
+}
+
 // ---------- Backup ----------
 
 // How one song looks on screen and on paper. Unknown or damaged values become the defaults.
@@ -291,7 +360,21 @@ export function readBackup(json) {
   });
 }
 
-// Newest version of each song wins. `unsaved` is true when this device has something the file lacks.
+// Set lists: { id, name, songs: [song id], shifts: { [song id]: semitones }, updatedAt }. A song without a shift follows its own key. A damaged one is left out, so it cannot block the songs.
+export function readSets(json) {
+  const { sets } = JSON.parse(json);
+  if (!Array.isArray(sets)) return []; // a backup from before set lists
+  return sets.filter((s) => typeof s?.id === 'string' && Array.isArray(s.songs) && Number.isFinite(s.updatedAt)).map((s) => {
+    const songs = [...new Set(s.songs.filter((id) => typeof id === 'string'))];
+    return {
+      id: s.id, name: typeof s.name === 'string' ? s.name : '', updatedAt: s.updatedAt, songs,
+      shifts: Object.fromEntries(songs.filter((id) => Number.isInteger(s.shifts?.[id])).map((id) => [id, s.shifts[id] % 12])),
+      ...(s.deleted === true && { deleted: true }),
+    };
+  });
+}
+
+// Also merges set lists. Newest version of each song wins. `unsaved` is true when this device has something the file lacks.
 export function mergeSongs(local, incoming) {
   const byId = new Map(local.map((s) => [s.id, s]));
   const inFile = new Map(incoming.map((s) => [s.id, s]));

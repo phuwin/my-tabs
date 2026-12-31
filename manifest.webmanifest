@@ -1,7 +1,7 @@
 {
   "name": "My Tab",
   "short_name": "My Tab",
-  "description": "A chord book for one musician. Keep songs with the chords above the words, change the key, and print a song on one page.",
+  "description": "A chord book for one musician. Keep songs with the chords above the words, find them by title, artist or lyrics, make set lists, change the key, and print a song on one page.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
