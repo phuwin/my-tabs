@@ -93,7 +93,10 @@ button:disabled { opacity: .4; cursor: default; }
   .dots { width: 52px; right: calc(10px + env(safe-area-inset-right)); padding: 0; }
   :root:has(.more:popover-open) .dots { background: var(--ink); color: var(--ground); }
   .more { inset: auto calc(10px + env(safe-area-inset-right)) calc(70px + env(safe-area-inset-bottom)) auto; width: min(270px, 100vw - 20px); margin: 0; padding: 0; }
-  .more:popover-open { display: grid; }
+  /* It comes from the right edge, as the menu of the song page does. The menu stays drawn until it is off the screen. */
+  .more { transform: translateX(calc(100% + 20px)); transition: transform .3s cubic-bezier(.2, .8, .2, 1), display .3s allow-discrete, overlay .3s allow-discrete; }
+  .more:popover-open { display: grid; transform: none; }
+  @starting-style { .more:popover-open { transform: translateX(calc(100% + 20px)); } }
   .home-bar .more .joined { display: contents; }
   .home-bar .more :is(button, .file) { min-height: 52px; padding: 0 16px; border: 0; border-radius: 0; background: var(--block); font-size: 18px; font-weight: 800; text-align: left; }
   .home-bar .more button:disabled { opacity: 1; color: var(--soft); }
@@ -466,4 +469,4 @@ mark { color: var(--ground); background: var(--ink); border-radius: 3px; -webkit
 @media (max-width: 699px) { #status { place-items: end center; padding: 10px 10px calc(10px + env(safe-area-inset-bottom)); } }
 @media (prefers-reduced-motion: reduce) { #status, .toast { animation: none; } }
 #status:empty { display: none; }
-@media (prefers-reduced-motion: reduce) { :root { --slide: none; } }
+@media (prefers-reduced-motion: reduce) { :root { --slide: none; } .more { transition: none; } }
