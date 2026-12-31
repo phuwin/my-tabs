@@ -145,6 +145,14 @@ const LEFT = '<path d="M15 5l-7 7 7 7" fill="none"/>', RIGHT = '<path d="M9 5l7 
 const PLAY = '<path d="M8 5v14l11-7z"/>', PAUSE = '<path d="M8.5 6v12M15.5 6v12" stroke-width="4"/>';
 const meter = (needle) => `<path d="M2.5 17.5a9.5 9.5 0 0 1 19 0M12 17.5l${needle}" fill="none"/><circle cx="12" cy="17.5" r=".8"/>`;
 const SLOWER = meter('-3.6-3.6'), FASTER = meter('3.6-3.6'); // a speedometer, with the needle left or right
+const PASTE_HELP = `Paste chords above the lyrics:
+
+G       G7
+Amazing grace how sweet
+
+Or in the lyrics, in brackets:
+
+[G]Amazing [G7]grace how sweet`;
 const DOTS = '<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>';
 const CONTROLS = '<g class="as-sidebar" fill="none"><rect x="2" y="3.5" width="20" height="17" rx="4"/><path d="M12.8 3.5v17"/><path d="M16.6 8.4h1.8M16.6 12h1.8" stroke-width="2"/></g>' // a wide screen has a sidebar
   + `<g class="as-menu">${DOTS}</g>`;
@@ -1334,7 +1342,7 @@ function showEdit(id) {
   const stored = new Map(shownText.split('\n').map((line, i) => [line, song.text.split('\n')[i]])); // untouched lines keep their exact text
   const toSong = (value) => value.split('\n').map((line) => stored.get(line) ?? change(line, -shift, from)).join('\n');
 
-  const text = el('textarea', { value: shownText, 'aria-label': 'Song text', spellcheck: false, autocapitalize: 'off', placeholder: 'G            D\nPaste chords above the lyrics' });
+  const text = el('textarea', { value: shownText, 'aria-label': 'Lyrics and chords', spellcheck: false, autocapitalize: 'off', placeholder: PASTE_HELP });
   const auto = el('option', { value: '' });
   const key = el('select', {}, auto, ...[false, true].flatMap((minor) =>
     Array.from({ length: 12 }, (_, pc) => keyName({ pc, minor }))).map((k) => el('option', { value: k }, k)));
@@ -1375,7 +1383,7 @@ function showEdit(id) {
       el('label', { className: 'title' }, 'Title', title),
       el('label', { className: 'title' }, 'Artist', artist),
       el('label', {}, 'Original key', key)),
-    el('label', { className: 'body' }, shift ? `Song, in ${keyName(shiftKey(from, shift))} (${shift > 0 ? '+' : '−'}${Math.abs(shift)}), the same as on the screen` : 'Song', text)));
+    el('label', { className: 'body' }, shift ? `Lyrics and chords, in ${keyName(shiftKey(from, shift))} (${shift > 0 ? '+' : '−'}${Math.abs(shift)}), the same as on the screen` : 'Lyrics and chords', text)));
   if (!old) title.focus();
 }
 

@@ -431,6 +431,7 @@ mark { color: var(--ground); background: var(--ink); border-radius: 3px; -webkit
   background-repeat: no-repeat; background-position: right 14px center; background-size: 20px;
 }
 :root[data-dark] .edit select { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23f3cf4b' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9.5l6 6 6-6'/%3E%3C/svg%3E"); }
+.edit textarea::placeholder { color: var(--soft); opacity: 1; }
 .edit .body { flex: 1; display: flex; flex-direction: column; padding: 0 var(--edge) 24px; }
 .edit textarea { flex: 1; min-height: 50vh; font: calc(var(--zoom, 1) * 16px)/1.45 ui-monospace, Menlo, monospace; white-space: pre; overflow: auto; resize: none; }
 
