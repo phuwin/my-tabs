@@ -1,0 +1,958 @@
+import {
+  readRows, toBlock, parseSong, chordsIn, guessKey, parseKey, keyName, shiftKey, transpose,
+  changeChords, readBackup, readLook, mergeSongs,
+} from './music.js';
+import { createSheet } from './sheet.js';
+
+const app = document.getElementById('app');
+const statusBox = document.getElementById('status');
+
+// ponytail: localStorage holds about 5 MB, over a thousand songs. Move to IndexedDB if that fills up.
+const SONGS = 'my-tab-songs', DIRTY = 'my-tab-dirty', ZOOM = 'my-tab-zoom', NOTES = 'my-tab-notes-open', DARK = 'my-tab-dark', NO_BAR = 'my-tab-no-bar', PAPER = 'my-tab-paper';
+let songs = load();
+
+function load() {
+  const raw = localStorage.getItem(SONGS);
+  if (!raw) return [];
+  try {
+    return readBackup(raw);
+  } catch {
+    localStorage.setItem(`${SONGS}-damaged-${Date.now()}`, raw); // keep it, do not overwrite it
+    setTimeout(() => say('Could not read saved songs. A copy is kept in browser storage.'));
+    return [];
+  }
+}
+
+function store(next, dirty) {
+  try {
+    localStorage.setItem(SONGS, toFile(next));
+    localStorage.setItem(DIRTY, dirty ? '1' : '');
+  } catch {
+    alert('This device has no space left for songs. The change is not saved. Back up now.');
+    return false;
+  }
+  songs = next;
+  return true;
+}
+
+const toFile = (list) => JSON.stringify({ app: 'my-tab', songs: list }, null, 1);
+const find = (id) => songs.find((s) => s.id === id && !s.deleted);
+const saveSong = (song) =>
+  store([...songs.filter((s) => s.id !== song.id), { ...song, updatedAt: Date.now() }], true);
+
+// ---------- Small helpers ----------
+
+function el(tag, props = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) {
+    if (k in node && !k.startsWith('aria')) node[k] = v;
+    else node.setAttribute(k, v);
+  }
+  node.append(...children.filter((c) => c !== null && c !== undefined && c !== false));
+  return node;
+}
+
+let statusTimer;
+function say(text) {
+  statusBox.textContent = text;
+  clearTimeout(statusTimer);
+  statusTimer = setTimeout(() => { statusBox.textContent = ''; }, 4000);
+}
+
+// Text size. Each song keeps its own. The song list and the edit page share one. Paper: see fitToPage.
+let zoom = 1, chordZoom = 1;
+let sizing = 'both'; // what − and + change on the song page: both, text or chords
+const limit = (value, min) => Math.min(2.5, Math.max(min, Math.round((value || 1) * 10) / 10));
+function useSizes(text, chords = text) {
+  zoom = limit(text, 0.6);
+  chordZoom = limit(chords, 0.4);
+  document.documentElement.style.setProperty('--zoom', zoom);
+  document.documentElement.style.setProperty('--chords', chordZoom / zoom); // a change of text leaves the chords alone
+}
+function setSizes(text, chords) {
+  finishTyping();
+  const page = document.documentElement;
+  const place = scrollY / page.scrollHeight;
+  useSizes(text, chords);
+  if (current) current.saveLook({ zoom, chords: chordZoom });
+  else localStorage.setItem(ZOOM, zoom);
+  fitToScreen();
+  scrollTo(0, place * page.scrollHeight); // stay near the same line
+}
+
+// Dark mode. index.html applies the saved choice before the first paint, so a dark room gets no yellow flash.
+const isDark = () => 'dark' in document.documentElement.dataset;
+const MOON = '<path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z"/>';
+const SUN = '<circle cx="12" cy="12" r="4.5"/><path d="M12 1.5v3M12 19.5v3M1.5 12h3M19.5 12h3M4.6 4.6l2.1 2.1M17.3 17.3l2.1 2.1M4.6 19.4l2.1-2.1M17.3 6.7l2.1-2.1"/>';
+const SAVE = '<path d="M12 3v11M7 9.5l5 5 5-5M3.5 16v4.5h17V16" fill="none"/>';
+const OPEN = '<path d="M12 15V4M7 8.5l5-5 5 5M3.5 16v4.5h17V16" fill="none"/>';
+const PLAY = '<path d="M8 5v14l11-7z"/>', PAUSE = '<path d="M8.5 6v12M15.5 6v12" stroke-width="4"/>';
+const DOWN = '<path d="M5 9l7 7 7-7" fill="none"/>', UP = '<path d="M5 15l7-7 7 7" fill="none"/>';
+const setIcon = (node, icon, name) => {
+  node.querySelector('svg')?.remove();
+  node.insertAdjacentHTML('afterbegin', `<svg viewBox="0 0 24 24" aria-hidden="true">${icon}</svg>`);
+  node.ariaLabel = node.title = name;
+  return node;
+};
+function themeButton() {
+  const b = el('button', {
+    className: 'icon theme',
+    onclick: () => {
+      const dark = !isDark();
+      localStorage.setItem(DARK, dark ? '1' : '');
+      document.documentElement.toggleAttribute('data-dark', dark);
+      document.querySelector('meta[name=theme-color]').content = dark ? '#000000' : '#ffd400';
+      draw();
+    },
+  });
+  const draw = () => setIcon(b, isDark() ? SUN : MOON, isDark() ? 'Light mode' : 'Dark mode'); // shows what a press gives
+  draw();
+  return b;
+}
+
+const go = (hash) => { location.hash = hash; };
+const originalKey = (song, chords) => parseKey(song.key) ?? guessKey(chords);
+
+// ---------- All songs ----------
+
+function showList() {
+  document.title = 'My Tab';
+  const list = songs.filter((s) => !s.deleted).sort((a, b) => a.title.localeCompare(b.title));
+  const picker = el('input', { type: 'file', 'aria-label': 'Restore', onchange: () => restore(picker.files[0]) });
+  app.replaceChildren(
+    el('div', { className: 'bar' },
+      el('button', { className: 'main', onclick: () => go('/edit/new') }, 'Add song'),
+      el('span', { className: 'note push' }, localStorage.getItem(DIRTY) ? 'Changes since last backup' : ''),
+      themeButton(),
+      el('div', { className: 'joined' },
+        setIcon(el('button', { className: 'icon', onclick: backUp, disabled: !songs.length }), SAVE, 'Back up'),
+        setIcon(el('label', { className: 'file icon' }, picker), OPEN, 'Restore'))),
+    list.length
+      ? el('ul', { className: 'songs' }, ...list.map((s) => {
+        const chords = chordsIn(parseSong(s.text));
+        return el('li', {}, el('a', { href: `#/song/${s.id}` },
+          el('span', {}, s.title, s.artist && el('small', {}, s.artist)),
+          el('span', {}, chords.length ? keyName(shiftKey(originalKey(s, chords), s.shift)) : '')));
+      }))
+      : el('div', { className: 'empty' },
+        el('h1', {}, 'No songs on this device'),
+        el('p', {}, 'Copy a song with chords above the lyrics, then paste it here. If you have a backup file, use Restore.'),
+        el('button', { className: 'main', onclick: () => go('/edit/new') }, 'Paste a song')));
+}
+
+async function backUp() {
+  const file = new File([toFile(songs)], 'my-tab-songs.json', { type: 'application/json' });
+  // Tablets get the share sheet, which offers Google Drive. A Mac gets a download.
+  if (matchMedia('(pointer: coarse)').matches && navigator.canShare?.({ files: [file] })) {
+    try {
+      await navigator.share({ files: [file] });
+    } catch (e) {
+      if (e.name !== 'AbortError') say('Sharing failed. Songs are not backed up.');
+      return;
+    }
+  } else {
+    const url = URL.createObjectURL(file);
+    el('a', { href: url, download: file.name }).click();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+  }
+  localStorage.setItem(DIRTY, '');
+  showList();
+  say('Backup file created. Keep it in Google Drive.');
+}
+
+async function restore(file) {
+  if (!file) return;
+  let result;
+  try {
+    result = mergeSongs(songs, readBackup(await file.text()));
+  } catch {
+    showList();
+    say('This file is not a My Tab backup. Nothing changed.');
+    return;
+  }
+  if (!store(result.songs, result.unsaved)) return;
+  showList();
+  say(result.changed ? `Songs changed: ${result.changed}` : 'You already have the newest songs');
+}
+
+// ---------- Song ----------
+
+const pen = document.createElement('canvas').getContext('2d');
+function emWidth(text, weight) {
+  pen.font = `${weight} 100px 'Avenir Next', Roboto, sans-serif`;
+  return pen.measureText(text).width / 100;
+}
+
+let sheet = null; // editing for the song on the screen
+let undos = []; // older texts of the open song
+let aimed = null; // what a press on the song points at
+
+// ---------- Paper text ----------
+
+// The print preview has its own text for a song that you edit there: { [id]: { text, from } }. It stays in
+// this browser, outside the songs and the backup. `from` is the song text at that time.
+let onPaper = false; // true while the page shows the paper text, for the preview and the printer
+let paperView = null; // the window of the preview page
+const papers = () => { try { return JSON.parse(localStorage.getItem(PAPER)) ?? {}; } catch { return {}; } };
+function savePaper(song, text) {
+  const all = papers();
+  if (text === null || text === song.text) delete all[song.id];
+  else all[song.id] = { text, from: all[song.id]?.from ?? song.text };
+  try { localStorage.setItem(PAPER, JSON.stringify(all)); } catch { alert('This device has no space left. The print change is not saved.'); }
+}
+function showPaper(on) {
+  if (onPaper === on) return;
+  onPaper = on;
+  if (current && papers()[current.id]) showSong(current.id);
+}
+addEventListener('afterprint', () => showPaper(printPanel.open));
+
+// A new chord name can change the whole page. The click that closed its box must reach its button first.
+let waiting = null;
+function redraw() {
+  const { draw, timer } = waiting ?? {};
+  if (!draw) return;
+  waiting = null;
+  clearTimeout(timer);
+  for (const view of [window, paperView]) view?.removeEventListener('click', redraw, true);
+  draw();
+}
+function redrawAfterClick(draw) {
+  waiting = { draw, timer: setTimeout(redraw, 400) };
+  for (const view of [window, paperView]) view?.addEventListener('click', redraw, true);
+}
+function finishTyping() {
+  paperView?.document.activeElement?.blur();
+  document.activeElement?.blur(); // saves a line that is still open
+  redraw();
+}
+function undo() {
+  finishTyping();
+  const text = undos.pop();
+  if (text === undefined) return;
+  saveSong({ ...find(current.id), text });
+  showSong(current.id);
+}
+
+let current = null; // { id, step(n) } while a song is open
+
+function showSong(id) {
+  const song = find(id);
+  if (!song) return go('/');
+  document.title = song.title;
+  const rows = readRows((onPaper && papers()[id]?.text) || song.text);
+  const blocks = rows.map((row) => ({ ...toBlock(row), row }));
+  const chords = chordsIn(blocks);
+  const from = originalKey(song, onPaper ? chordsIn(parseSong(song.text)) : chords);
+  const key = shiftKey(from, song.shift);
+
+  const semitones = song.shift > 0 ? `+${song.shift}` : song.shift < 0 ? `−${-song.shift}` : '0';
+
+  const setShift = (shift) => {
+    const focused = document.activeElement?.dataset?.focus;
+    if (saveSong({ ...song, shift: shift % 12 })) showSong(id);
+    if (focused) app.querySelector(`[data-focus="${focused}"]`)?.focus({ preventScroll: true });
+  };
+  const saveLook = (change) => saveSong(Object.assign(song, { look: { ...song.look, ...change } }));
+  const setLook = (change) => {
+    const focused = document.activeElement?.dataset?.focus;
+    if (saveLook(change)) showSong(id);
+    if (focused) app.querySelector(`[data-focus="${focused}"]`)?.focus({ preventScroll: true });
+  };
+  current = { id, look: () => song.look, saveLook, setLook, step: (n) => setShift(song.shift + n) };
+
+  const button = (name, props, ...children) => {
+    const b = el('button', props, ...children);
+    b.dataset.focus = name;
+    return b;
+  };
+
+  const nameOf = ({ text, chord }) => (chord ? transpose(chord, song.shift, key) : text);
+  const chordNode = (piece) => {
+    const node = el('span', { className: piece.chord ? 'chord' : piece.label ? 'chord mark label' : 'chord mark' }, nameOf(piece));
+    return node;
+  };
+  const lineNode = ({ words, row }) => {
+    const bare = !words.flat().some((p) => p.text.trim());
+    const line = el('div', { className: bare ? 'line bare' : 'line' }, ...(bare ? words : spaceChords(words)).map((parts) =>
+      el('span', { className: 'word' }, ...parts.map((p) => {
+        const lyric = el('span', { className: 'lyric' }, p.text);
+        lyric.col = p.col;
+        const node = el('span', { className: 'part' }, p.piece && chordNode(p.piece), lyric);
+        if (bare) { // the spaces that you typed between two chords
+          const next = row.pieces[row.pieces.findIndex((x) => x.col === p.col) + 1];
+          if (next) node.append(el('span', { className: 'chord' }, ' '.repeat(Math.max(0, next.col - p.col - p.piece.text.length))));
+        }
+        if (p.need) { node.style.setProperty('--need', p.need); node.style.setProperty('--have', p.have); }
+        return node;
+      }))));
+    line.row = row;
+    return line;
+  };
+  // A chord hangs over the words after it, so the words keep one space. The last part before the
+  // next chord gets the widths of the chord and of the words below it. CSS adds space if they are too short.
+  function spaceChords(words) {
+    const out = [];
+    let need = 0, have = 0, last = null;
+    const close = () => { if (last && need) Object.assign(last, { need, have }); };
+    for (const parts of words) {
+      const covered = !need || have >= need * 1.12 + 0.45;
+      const word = parts.map((p) => ({ ...p }));
+      // Words under one chord stay on one line, or the chord could stick out at the right edge.
+      if (covered || word[0].piece) out.push(word); else out.at(-1).push(...word);
+      for (const p of word) {
+        if (p.piece) { close(); need = emWidth(nameOf(p.piece), 900); have = 0; }
+        have += emWidth(p.text, 600);
+        last = p;
+      }
+    }
+    close();
+    return out;
+  }
+
+  // Text and chord size: one chord of this song above its word, drawn at the chosen sizes. − and +
+  // change the lit parts. A tap picks one part. A second tap on it lights both again.
+  const sizeControl = () => {
+    const under = blocks.flatMap((b) => b.words ?? []).filter((w) => w[0].piece?.chord && /\p{L}{2}/u.test(w[0].text));
+    const example = under.find((w) => w.length === 1 && w[0].text.trim().length <= 6) ?? under[0];
+    const part = (name, label, sample) => el('button', { className: `part-size ${name}-size`, onclick: () => { sizing = sizing === name ? 'both' : name; light(); } },
+      el('span', {}, label), el('b', {}, sample));
+    const parts = chords.length ? {
+      chords: part('chords', 'Chords', nameOf(example?.[0].piece ?? { chord: chords[0] })),
+      text: part('text', 'Text', example?.[0].text.replace(/[^\p{L}\p{N}]+$/u, '') ?? 'Words'),
+    } : {};
+    const change = (n) => setSizes(zoom + (sizing === 'chords' ? 0 : n), chordZoom + (sizing === 'text' ? 0 : n));
+    const less = el('button', { onclick: () => change(-0.1) }, '−'), more = el('button', { onclick: () => change(0.1) }, '+');
+    const light = () => {
+      for (const [name, node] of Object.entries(parts)) node.setAttribute('aria-pressed', sizing === 'both' || sizing === name);
+      const what = !chords.length || sizing === 'text' ? 'text' : sizing === 'chords' ? 'chords' : 'text and chords';
+      less.setAttribute('aria-label', `Smaller ${what}`);
+      more.setAttribute('aria-label', `Larger ${what}`);
+    };
+    light();
+    return el('div', { className: 'sizes', role: 'group', 'aria-label': 'Size' },
+      ...(chords.length ? Object.values(parts) : [el('span', { className: 'size-name' }, 'Text size')]), less, more);
+  };
+
+  const play = button('play', { className: 'main', onclick: () => (scroll.on ? stopScroll() : startScroll()) });
+  const speed = el('input', {
+    type: 'range', min: 4, max: 80, value: song.speed,
+    oninput: () => { scroll.speed = +speed.value; },
+    onchange: () => { song.speed = scroll.speed = +speed.value; saveSong(song); },
+  });
+  const faster = (n) => { speed.value = +speed.value + n; speed.onchange(); };
+
+  // A phone can hide the bar. Then this corner keeps the scroll and the way back.
+  const hideBar = (hide) => {
+    localStorage.setItem(NO_BAR, hide ? '1' : '');
+    app.firstElementChild.classList.toggle('no-bar', hide);
+  };
+  const cornerPlay = el('button', { onclick: () => play.click() });
+  const corner = el('div', { className: 'corner' },
+    el('div', { className: 'joined' },
+      el('button', { className: 'while-scrolling', 'aria-label': 'Slower', onclick: () => faster(-4) }, '−'),
+      cornerPlay,
+      el('button', { className: 'while-scrolling', 'aria-label': 'Faster', onclick: () => faster(4) }, '+')),
+    el('div', { className: 'joined' }, setIcon(el('button', { className: 'icon', onclick: () => hideBar(false) }), UP, 'Show bar')));
+  scroll.speed = song.speed;
+  scroll.draw = () => {
+    play.textContent = scroll.on ? 'Pause' : 'Scroll';
+    setIcon(cornerPlay, scroll.on ? PAUSE : PLAY, play.textContent);
+    corner.classList.toggle('scrolling', scroll.on);
+  };
+  scroll.draw();
+
+  const notesOpen = !!localStorage.getItem(NOTES);
+  const notesLabel = () => (song.notes ? 'Notes •' : 'Notes');
+  const notesButton = button('notes', {
+    'aria-expanded': notesOpen, 'aria-pressed': notesOpen,
+    onclick: () => { localStorage.setItem(NOTES, notesOpen ? '' : '1'); showSong(id); app.querySelector('.notes')?.focus({ preventScroll: true }); },
+  }, notesLabel());
+  const notes = notesOpen && el('textarea', {
+    className: 'notes', rows: 3, value: song.notes, placeholder: 'Notes for this song', 'aria-label': 'Notes',
+    oninput: () => { song.notes = notes.value; saveSong(song); notesButton.textContent = notesLabel(); },
+    onkeydown: (e) => { if (e.key === 'Escape') notesButton.click(); },
+  });
+
+  useSizes(song.look.zoom, song.look.chords);
+  const y = scrollY;
+  const { columns: inColumns, sections } = song.look;
+  const startsSection = (b) => b.type === 'section' || !!b.words?.flat().some((p) => p.piece?.label);
+  const hasSections = blocks.some(startsSection);
+  // Groups that paper keeps whole: one paragraph each. A name stays with the paragraph below it.
+  const groups = [];
+  for (const b of blocks) {
+    const last = groups.at(-1);
+    const onlyName = last?.every((x) => x.type === 'section' || x.type === 'gap');
+    if (!last || (startsSection(b) && !onlyName) || (b.type !== 'gap' && last.at(-1).type === 'gap' && !onlyName)) groups.push([]);
+    groups.at(-1).push(b);
+  }
+  const blockNode = (b) => {
+    if (b.type === 'line') return lineNode(b);
+    const node = el('div', { className: b.type }, b.text ?? '');
+    node.row = b.row;
+    return node;
+  };
+  const groupNode = (group) => {
+    let end = group.length;
+    while (end > 1 && group[end - 1].type === 'gap') end--;
+    const node = el('div', { className: 'group' }, ...group.slice(0, end).map(blockNode));
+    node.style.setProperty('--gap', group.length - end); // empty lines below. A margin disappears at the top of a new column or page
+    return node;
+  };
+  app.replaceChildren(el('div', { className: `song ${localStorage.getItem(NO_BAR) ? 'no-bar' : ''} ${sections ? '' : 'no-sections'} ${inColumns ? 'columns' : ''}` },
+    el('header', { className: 'head' },
+      el('h1', {}, song.title),
+      song.artist && el('p', { className: 'artist' }, song.artist)),
+    el('div', {
+      className: 'sheet',
+      onpointerdown: (e) => { aimed = e.target.closest('.line-edit') ? null : sheet.aim(e.clientX, e.clientY); },
+      onclick: (e) => {
+        if (scroll.on) return stopScroll();
+        if (aimed && !e.target.closest('.line-edit') && getSelection().isCollapsed) sheet.openRow(aimed);
+      },
+    },
+      song.shift !== 0 && blocks.some((b) => b.type === 'tab')
+        && el('p', { className: 'warn' }, `Tab numbers stay in ${keyName(from)}. Only chord names change.`),
+      ...groups.map(groupNode)),
+    notes,
+    el('aside', { className: 'side', 'aria-label': 'Controls' },
+      el('div', { className: 'joined home' }, button('back', { onclick: () => go('/') }, 'Songs'), themeButton()),
+      chords.length > 0 && el('div', { className: 'key' },
+        el('output', { className: 'now', 'aria-label': 'Key and semitones' }, keyName(key), el('small', {}, semitones)),
+        el('div', { className: 'joined' },
+          button('down', { 'aria-label': 'One semitone down', onclick: () => current.step(-1) }, '−'),
+          button('up', { 'aria-label': 'One semitone up', onclick: () => current.step(1) }, '+'))),
+      notesButton,
+      sizeControl(),
+      hasSections && button('sections', { 'aria-pressed': sections, onclick: () => setLook({ sections: !sections }) }, 'Sections'),
+      button('undo', { onclick: undo, disabled: !undos.length }, 'Undo'),
+      el('div', { className: 'joined' },
+        button('print', { onclick: openPrint }, 'Print'),
+        button('edit', { onclick: () => go(`/edit/${id}`) }, 'Edit')),
+      // Columns show the whole song, so they need no Scroll. See .auto-scroll in style.css.
+      el('div', { className: 'reading' },
+        el('div', { className: 'auto-scroll' }, el('label', { className: 'speed' }, 'Speed', speed), play),
+        button('columns', { className: 'wide-only', 'aria-pressed': inColumns, onclick: () => { stopScroll(); setLook({ columns: !inColumns }); } }, 'Columns')),
+      setIcon(el('button', { className: 'icon hide-bar', onclick: () => hideBar(true) }), DOWN, 'Hide bar')),
+    corner));
+  const editor = {
+    rows, el,
+    toShown: (chord) => transpose(chord, song.shift, key),
+    toStored: (chord) => transpose(chord, -song.shift, from),
+  };
+  current.editor = editor;
+  sheet = createSheet({
+    ...editor, root: app.querySelector('.sheet'), say,
+    onChange: (text, { later, then }) => {
+      undos.push(song.text);
+      song.text = text;
+      saveSong(song);
+      const draw = () => {
+        if (current?.id !== id) return;
+        showSong(id);
+        if (then) sheet.openLine(then);
+      };
+      if (later) redrawAfterClick(draw); else draw();
+    },
+  });
+  fitToScreen();
+  scrollTo(0, y);
+}
+
+// With Columns on: the largest text, up to the normal size, that shows the whole song without scrolling.
+const SMALLEST = 13, NARROWEST = 270; // px: text size, column width
+function fitToScreen() {
+  const sheet = app.querySelector('.columns .sheet');
+  if (!sheet || innerWidth < 700) return;
+  const style = sheet.style;
+  style.setProperty('--room', '0px');
+  style.removeProperty('--screen-size');
+  style.setProperty('--chords', 1); // find the size as if both buttons were untouched
+  const chosen = parseFloat(getComputedStyle(sheet).fontSize) / zoom;
+  const height = innerHeight - (sheet.getBoundingClientRect().top + scrollY) - (app.querySelector('.notes')?.offsetHeight ?? 0) - 16;
+  const most = Math.max(1, Math.min(5, Math.floor(sheet.clientWidth / NARROWEST)));
+  const fits = (size, count) => {
+    style.setProperty('--screen-size', `${size}px`);
+    style.setProperty('--screen-columns', count);
+    return sheet.offsetHeight <= height;
+  };
+  const counts = Array.from({ length: most }, (_, i) => i + 1);
+  // A very long song fits at no size. One quick look at the smallest text saves over 100 slow ones.
+  if (counts.some((count) => fits(SMALLEST, count))) {
+    for (let size = chosen; size >= SMALLEST; size -= 0.5) {
+      if (!counts.some((count) => fits(size, count))) continue;
+      // A− and A+ start from the size that fits. Larger text may need to scroll.
+      style.removeProperty('--chords');
+      if ((zoom !== 1 || chordZoom !== 1) && !counts.some((count) => fits(size * zoom, count))) style.setProperty('--room', '40vh');
+      return;
+    }
+  }
+  // Too long even at the smallest text: use the chosen size, and scroll.
+  style.removeProperty('--screen-size');
+  style.removeProperty('--chords');
+  style.setProperty('--room', '40vh');
+}
+addEventListener('resize', () => { // a tablet keyboard also changes the height
+  if (!app.querySelector('.line-edit')) fitToScreen();
+});
+
+// ---------- Auto-scroll and screen lock ----------
+
+const scroll = { on: false, speed: 18, draw: null };
+
+function startScroll() {
+  scroll.on = true;
+  scroll.draw();
+  let y = scrollY, last = performance.now();
+  const frame = (now) => {
+    if (!scroll.on) return;
+    if (Math.abs(scrollY - y) > 3) y = scrollY; // the user moved the page by hand
+    y += scroll.speed * Math.min(now - last, 100) / 1000;
+    last = now;
+    scrollTo(0, y);
+    if (y >= document.documentElement.scrollHeight - innerHeight) stopScroll();
+    else requestAnimationFrame(frame);
+  };
+  requestAnimationFrame(frame);
+}
+
+function stopScroll() {
+  scroll.on = false;
+  scroll.draw?.();
+}
+
+let wakeLock = null;
+async function keepAwake() {
+  if (!current || document.hidden || (wakeLock && !wakeLock.released)) return;
+  try {
+    const lock = await navigator.wakeLock.request('screen');
+    if (current) wakeLock = lock;
+    else lock.release();
+  } catch { /* old browser or low battery: the screen follows system settings */ }
+}
+document.addEventListener('visibilitychange', keepAwake);
+
+// ---------- Print ----------
+
+const A4 = { short: 210, long: 297 }; // mm
+const MARGIN = 10, SPARE = 3; // mm. MARGIN is also in print.css.
+const MM = 96 / 25.4; // px in one mm
+const CHORD = { min: 0.4, max: 2 }; // readLook in music.js has the same limits, also for TEXT.min and TEXT.most
+const TEXT = { min: 7, max: 24, most: 40, normal: 11, wrap: 15 }; // pt. `max` is for the automatic size, `most` for the buttons. Above `wrap`, text grows only while no more lines wrap.
+const MAX_SPREAD = 0.15; // em, extra space below each line. Lines stay close, even if the page end stays empty
+
+// Settings are saved with the song.
+const printOptions = () => ({ ...current.look().print });
+
+const pageSize = ({ landscape }) =>
+  (landscape ? { width: A4.long, height: A4.short } : { width: A4.short, height: A4.long });
+
+// Finds the largest text that puts the song on one page. Returns { size, columns, onePage }.
+function fitToPage() {
+  if (!current) return null;
+  finishTyping();
+  showPaper(true);
+  const options = printOptions();
+  const paper = pageSize(options);
+  const css = document.getElementById('print-css');
+  const root = document.documentElement.style;
+  const page = app.firstElementChild;
+  const y = scrollY;
+  document.getElementById('print-page').textContent = `@page { size: ${paper.width}mm ${paper.height}mm; }`;
+  root.setProperty('--whole', options.wholeSections ? 'avoid' : 'auto');
+  root.setProperty('--chord-size', options.chordSize); // before the measuring, so larger chords still fit the page
+  css.media = 'all'; // measure with the paper styles, before the browser can draw them
+  document.body.style.width = `${paper.width - 2 * MARGIN}mm`;
+
+  const maxHeight = (paper.height - 2 * MARGIN - SPARE) * MM;
+  const fits = (size, columns) => {
+    root.setProperty('--size', `${size}pt`);
+    root.setProperty('--columns', columns);
+    return page.getBoundingClientRect().height <= maxHeight
+      && [...page.querySelectorAll('.tab')].every((t) => t.scrollWidth <= t.clientWidth + 1);
+  };
+  const lines = [...page.querySelectorAll('.line, .text')];
+  const heights = (size) => lines.map((l) => l.getBoundingClientRect().height / size); // a wrapped line is higher
+  const largest = (columns) => {
+    if (!fits(TEXT.min, columns)) return 0;
+    fits(TEXT.wrap, columns);
+    const before = heights(TEXT.wrap);
+    for (let size = TEXT.max; size >= TEXT.min; size -= 0.25) {
+      if (fits(size, columns) && (size <= TEXT.wrap || heights(size).every((h, i) => h < before[i] * 1.2))) return size;
+    }
+    return 0;
+  };
+  root.setProperty('--spread', '0em');
+  const best = (font) => {
+    root.setProperty('--words', font);
+    const sizes = { 1: options.columns === 2 ? 0 : largest(1), 2: options.columns === 1 ? 0 : largest(2) };
+    // One column reads better, so on Auto, two columns must give clearly larger text.
+    const columns = options.columns === 'auto' ? (Math.min(sizes[2], TEXT.wrap) > sizes[1] * 1.15 ? 2 : 1) : options.columns;
+    return { font, columns, size: sizes[columns] };
+  };
+  // When one wide line stops the text from growing, narrow letters let the whole song grow.
+  const normal = best('inherit'), narrow = best('var(--narrow)');
+  const auto = narrow.size >= normal.size * 1.1 && narrow.size ? narrow : normal;
+  root.setProperty('--words', auto.font);
+  let columns = !options.onePage && options.columns === 'auto' ? 1 : auto.columns;
+  let size = options.onePage ? auto.size || TEXT.normal : TEXT.wrap;
+  let onePage = options.onePage && auto.size > 0;
+  if (options.textSize) { // the size from the buttons, unless it breaks the one-page choice
+    const choices = options.columns === 'auto' && options.onePage ? [columns, 3 - columns] : [columns];
+    const fitting = choices.find((c) => fits(options.textSize, c));
+    if (fitting || !options.onePage) {
+      size = options.textSize;
+      columns = fitting ?? columns;
+      onePage = !!fitting;
+    }
+  }
+  root.setProperty('--size', `${size}pt`);
+  root.setProperty('--columns', columns);
+  // Space still left at the bottom goes between the lines.
+  if (onePage) {
+    let spread = MAX_SPREAD;
+    do root.setProperty('--spread', `${spread}em`); while (!fits(size, columns) && (spread = Math.max(0, spread - 0.02)) > 0);
+    if (spread === 0) root.setProperty('--spread', '0em');
+  }
+
+  document.body.style.width = '';
+  css.media = 'print';
+  scrollTo(0, y);
+  return { size, columns, onePage };
+}
+addEventListener('beforeprint', fitToPage); // also covers Print in the browser menu
+
+const printPanel = document.getElementById('print-panel');
+
+function openPrint() {
+  stopScroll();
+  finishTyping();
+  showPaper(true);
+  const options = printOptions();
+  const result = el('p', { className: 'result', role: 'status' });
+  const newFrame = (title) => el('iframe', {
+    title, tabIndex: -1,
+    srcdoc: '<!DOCTYPE html><link rel="stylesheet" href="style.css"><link rel="stylesheet" href="print.css"><body>',
+  });
+  const main = newFrame('Print preview'), strip = newFrame('All pages');
+  const paper = el('div', { className: 'paper' }, main);
+  const stage = el('div', { className: 'stage' }, paper);
+  const pageButtons = el('div', { className: 'page-buttons' });
+  const gallery = el('div', { className: 'gallery' }, el('div', { className: 'strip' }, strip, pageButtons));
+  const points = el('output', { className: 'percent' });
+  let page = 0;
+  let fit = null;
+
+  // Lays the song out as a row of pages. Each page is one CSS column, so the browser breaks
+  // the text in the same places as on paper. Returns the number of pages.
+  const GAP = 8; // mm between two pages
+  const layOut = (frame, { width, height }, onePage) => {
+    const doc = frame.contentDocument;
+    const song = doc.body.firstElementChild;
+    doc.documentElement.style.cssText = document.documentElement.style.cssText;
+    doc.documentElement.style.overflow = 'hidden';
+    doc.documentElement.style.background = `repeating-linear-gradient(90deg, #fff 0 ${width}mm, #000 ${width}mm ${width + GAP}mm)`;
+    doc.body.style.cssText = `padding: ${MARGIN}mm; background: none;`;
+    song.style.cssText = `width: ${width - 2 * MARGIN}mm; height: ${height - 2 * MARGIN}mm; ${onePage ? '' : `columns: 1; column-fill: auto; column-gap: ${2 * MARGIN + GAP}mm;`}`;
+    if (onePage) return 1;
+    return Math.max(1, Math.round((song.scrollWidth / MM + 2 * MARGIN + GAP) / (width + GAP)));
+  };
+
+  const update = () => {
+    if (JSON.stringify(options) !== JSON.stringify(current.look().print)) current.saveLook({ print: { ...options } });
+    fit = fitToPage();
+    if (fit) points.textContent = `${fit.size} pt`;
+    if (!fit || !main.contentDocument?.body?.firstElementChild || !strip.contentDocument?.body?.firstElementChild) return;
+    const size = pageSize(options);
+    const pages = layOut(main, size, fit.onePage);
+    layOut(strip, size, fit.onePage);
+    page = Math.min(page, pages - 1);
+
+    gallery.hidden = pages === 1;
+    const small = 120 / (size.height * MM);
+    const pitch = (size.width + GAP) * MM * small;
+    strip.style.cssText = `width: ${pages * (size.width + GAP) - GAP}mm; height: ${size.height}mm; transform: scale(${small})`;
+    strip.parentElement.style.cssText = `width: ${pages * pitch - GAP * MM * small}px; height: 120px`;
+    pageButtons.replaceChildren(...Array.from({ length: pages }, (_, i) => {
+      const b = el('button', {
+        'aria-label': `Page ${i + 1}`, 'aria-pressed': i === page,
+        onclick: () => { page = i; update(); pageButtons.children[i].focus(); },
+      }, String(i + 1));
+      b.style.cssText = `left: ${i * pitch}px; width: ${size.width * MM * small}px`;
+      return b;
+    }));
+
+    main.contentDocument.body.style.transform = `translateX(${-page * (size.width + GAP)}mm)`;
+    main.contentDocument.documentElement.style.background = '#fff';
+    const scale = Math.min(stage.clientWidth / (size.width * MM), stage.clientHeight / (size.height * MM));
+    paper.style.cssText = `width: ${size.width * MM * scale}px; height: ${size.height * MM * scale}px`;
+    main.style.cssText = `width: ${size.width}mm; height: ${size.height}mm; transform: scale(${scale})`;
+    result.textContent = pages === 1 ? 'Fits one page.'
+      : `${pages} pages.${options.onePage ? ' Too long for one page at a readable size.' : ''}`;
+  };
+  const copySong = () => {
+    for (const frame of [main, strip]) frame.contentDocument.body.replaceChildren(app.firstElementChild.cloneNode(true));
+    const nodes = (from) => from.querySelectorAll('.line, .text, .section, .tab, .gap, .lyric');
+    const copies = nodes(main.contentDocument.body);
+    nodes(app.firstElementChild).forEach((node, i) => { copies[i].row = node.row; copies[i].col = node.col; });
+    paperSheet = createSheet({
+      ...current.editor, root: main.contentDocument.querySelector('.sheet'), say: (text) => { result.textContent = text; },
+      onChange: (text, { later, then }) => {
+        const song = find(current.id);
+        paperUndos.push(papers()[song.id]?.text ?? null);
+        savePaper(song, text);
+        const draw = () => {
+          if (!printPanel.open || !printPanel.contains(main)) return;
+          redrawPaper();
+          if (then) paperSheet.openLine(then);
+        };
+        if (later) redrawAfterClick(draw); else draw();
+      },
+    });
+    update();
+    showEdits();
+  };
+  const redrawPaper = () => { showSong(current.id); copySong(); };
+
+  // The page in the preview takes the same edits as the song page.
+  let paperSheet = null;
+  const paperUndos = [];
+  const editNote = el('p', {});
+  const setPaper = (text) => { savePaper(find(current.id), text); redrawPaper(); };
+  const undoPaper = () => { finishTyping(); if (paperUndos.length) setPaper(paperUndos.pop()); };
+  const undoButton = el('button', { onclick: undoPaper }, 'Undo');
+  const resetButton = el('button', { onclick: () => {
+    finishTyping();
+    paperUndos.push(papers()[current.id]?.text ?? null);
+    setPaper(null);
+  } }, 'Reset');
+  const showEdits = () => {
+    const edits = papers()[current.id];
+    editNote.textContent = !edits ? 'Tap the page to edit it. The song stays the same.'
+      : edits.from === find(current.id).text ? 'This page has its own text. The song stays the same.'
+        : 'The song changed after you edited this page. Reset shows the new song.';
+    undoButton.disabled = !paperUndos.length;
+    resetButton.disabled = !edits;
+  };
+  const listen = () => {
+    paperView = main.contentWindow;
+    let target = null;
+    paperView.addEventListener('pointerdown', (e) => { target = e.target.closest('.line-edit') ? null : paperSheet?.aim(e.clientX, e.clientY); });
+    paperView.addEventListener('click', (e) => { if (target && !e.target.closest('.line-edit')) paperSheet.openRow(target); });
+    paperView.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') printPanel.close();
+      else if (!(e.metaKey || e.ctrlKey)) return;
+      else if (e.key.toLowerCase() === 'p') printNow();
+      else if (e.key.toLowerCase() === 'z' && !e.shiftKey && !e.target.closest('input')) undoPaper();
+      else return;
+      e.preventDefault();
+    });
+  };
+  Promise.all([main, strip].map((frame) => new Promise((done) => { frame.onload = done; })))
+    .then(() => { if (current && printPanel.contains(main)) { listen(); copySong(); } });
+  const look = (change) => { current.setLook(change); copySong(); };
+
+  const choice = (legend, name, values) => el('fieldset', {}, el('legend', {}, legend),
+    ...values.map(([value, text]) => el('label', { className: 'check' },
+      el('input', { type: 'radio', name, checked: options[name] === value, onchange: () => {
+        options[name] = value;
+        if (name === 'onePage') options.textSize = null; // back to the automatic size
+        update();
+      } }), text)));
+
+  const check = (text, checked, change) => el('label', { className: 'check' },
+    el('input', { type: 'checkbox', checked, onchange: (e) => change(e.target.checked) }), text);
+
+  const percent = el('output', { className: 'percent' });
+  const setChordSize = (value) => {
+    options.chordSize = Math.min(CHORD.max, Math.max(CHORD.min, Math.round(value * 10) / 10));
+    percent.textContent = `${Math.round(options.chordSize * 100)}%`;
+  };
+  setChordSize(options.chordSize);
+  const setTextSize = (size) => {
+    options.textSize = Math.min(TEXT.most, Math.max(TEXT.min, size));
+    update();
+    if (options.onePage && fit.size !== options.textSize) { // too large for one page
+      options.onePage = false;
+      printPanel.querySelector('input[name=onePage]:not(:checked)').checked = true;
+      update();
+    }
+  };
+  const step = (text, label, onclick) => el('button', { className: 'step', 'aria-label': label, onclick }, text);
+  const chordStep = (change) => () => { setChordSize(options.chordSize + change); update(); };
+
+  // The same key as on the song page.
+  const keyNow = el('output', { className: 'percent' });
+  const showKey = () => { keyNow.textContent = app.querySelector('.now')?.innerText.replace(/\s+/g, ' ') ?? ''; };
+  showKey();
+  const keyStep = (n) => () => { current.step(n); showKey(); copySong(); };
+
+  printPanel.replaceChildren(
+    el('div', { className: 'preview' }, stage, gallery, el('div', { className: 'paper-edit' }, editNote, undoButton, resetButton)),
+    el('div', { className: 'options' },
+      el('h2', {}, 'Print'),
+      app.querySelector('.now') && el('fieldset', {}, el('legend', {}, 'Key'),
+        el('div', { className: 'check' }, step('−', 'Print one semitone down', keyStep(-1)), keyNow, step('+', 'Print one semitone up', keyStep(1)))),
+      choice('Direction', 'landscape', [[false, 'Portrait'], [true, 'Landscape']]),
+      choice('Pages', 'onePage', [[true, 'One'], [false, 'Any']]),
+      choice('Columns', 'columns', [['auto', 'Auto'], [1, '1'], [2, '2']]),
+      el('fieldset', {}, el('legend', {}, 'Text size'),
+        el('div', { className: 'check' },
+          step('−', 'Smaller print', () => setTextSize(Math.ceil(fit.size) - 1)), points,
+          step('+', 'Larger print', () => setTextSize(Math.floor(fit.size) + 1)))),
+      app.querySelector('.chord') && el('fieldset', {}, el('legend', {}, 'Chord size'),
+        el('div', { className: 'check' }, step('−', 'Smaller chords', chordStep(-0.1)), percent, step('+', 'Larger chords', chordStep(0.1)))),
+      el('fieldset', {}, el('legend', {}, 'Sections'),
+        app.querySelector('.section, .label') && check('Show names', current.look().sections, (on) => look({ sections: on })),
+        check('Keep whole', options.wholeSections, (on) => { options.wholeSections = on; update(); })),
+      result,
+      el('div', { className: 'actions' },
+        el('button', { onclick: () => printPanel.close() }, 'Cancel'),
+        el('button', { className: 'main', onclick: printNow }, 'Print'))));
+  printPanel.showModal();
+  printPanel.querySelector('.main').focus();
+  onresize = () => { if (printPanel.open && !paperView?.document.querySelector('.line-edit')) update(); };
+}
+
+let printing = false; // the panel closes before the printer reads the page
+function printNow() {
+  finishTyping();
+  printing = true;
+  printPanel.close();
+  print();
+}
+printPanel.addEventListener('close', () => {
+  paperView = null;
+  if (!printing) showPaper(false);
+  printing = false;
+});
+
+// ---------- Edit ----------
+
+let unsavedEdit = () => false;
+
+function showEdit(id) {
+  const old = find(id);
+  if (!old && id !== 'new') return go('/');
+  const song = old ?? { id: crypto.randomUUID(), title: '', artist: '', text: '', notes: '', key: '', shift: 0, speed: 18, look: readLook() };
+  document.title = old ? `Edit ${song.title}` : 'Add song';
+
+  const title = el('input', { value: song.title, autocomplete: 'off' });
+  const artist = el('input', { value: song.artist, autocomplete: 'off' });
+  // The text is in the key on the screen, so a chord that you add stays what you typed.
+  const from = originalKey(song, chordsIn(parseSong(song.text)));
+  const change = (value, n, to) => (song.shift ? changeChords(value, (chord) => transpose(chord, n, to)) : value);
+  const shownText = change(song.text, song.shift, shiftKey(from, song.shift));
+  const stored = new Map(shownText.split('\n').map((line, i) => [line, song.text.split('\n')[i]])); // untouched lines keep their exact text
+  const toSong = (value) => value.split('\n').map((line) => stored.get(line) ?? change(line, -song.shift, from)).join('\n');
+
+  const text = el('textarea', { value: shownText, 'aria-label': 'Song text', spellcheck: false, autocapitalize: 'off', placeholder: 'G            D\nPaste chords above the lyrics' });
+  const auto = el('option', { value: '' });
+  const key = el('select', {}, auto, ...[false, true].flatMap((minor) =>
+    Array.from({ length: 12 }, (_, pc) => keyName({ pc, minor }))).map((k) => el('option', { value: k }, k)));
+  key.value = song.key;
+  const updateGuess = () => {
+    const chords = chordsIn(parseSong(toSong(text.value)));
+    auto.textContent = chords.length ? `${keyName(guessKey(chords))} (guess)` : 'No chords found';
+  };
+  text.oninput = updateGuess;
+  updateGuess();
+
+  const back = () => go(old ? `/song/${id}` : '/');
+  unsavedEdit = () => title.value !== song.title || artist.value !== song.artist || text.value !== shownText || key.value !== song.key;
+
+  const save = () => {
+    if (!text.value.trim()) { say('Paste a song first'); return text.focus(); }
+    if (!title.value.trim()) { say('Give the song a title'); return title.focus(); }
+    if (!saveSong({ ...song, title: title.value.trim(), artist: artist.value.trim(), text: toSong(text.value), key: key.value })) return;
+    unsavedEdit = () => false;
+    location.replace(`#/song/${song.id}`);
+  };
+  const remove = () => {
+    if (!confirm(`Delete "${song.title}"? You cannot undo this.`)) return;
+    savePaper(song, null);
+    // Keep an empty marker, so an older backup does not bring the song back.
+    if (!store([...songs.filter((s) => s.id !== id),
+      { ...song, title: '', artist: '', text: '', notes: '', key: '', deleted: true, updatedAt: Date.now() }], true)) return;
+    unsavedEdit = () => false;
+    go('/');
+  };
+
+  app.replaceChildren(el('div', { className: 'edit' },
+    el('div', { className: 'bar' },
+      el('button', { onclick: back }, 'Cancel'),
+      old && el('button', { onclick: remove }, 'Delete'),
+      el('button', { className: 'main push', onclick: save }, 'Save')),
+    el('div', { className: 'fields' },
+      el('label', { className: 'title' }, 'Title', title),
+      el('label', { className: 'title' }, 'Artist', artist),
+      el('label', {}, 'Original key', key)),
+    el('label', { className: 'body' }, song.shift ? `Song, in ${keyName(shiftKey(from, song.shift))} (${song.shift > 0 ? '+' : '−'}${Math.abs(song.shift)}), the same as on the screen` : 'Song', text)));
+  if (!old) title.focus();
+}
+
+// ---------- Pages ----------
+
+let shown = null;
+function route() {
+  if (location.hash === shown) return;
+  if (unsavedEdit() && !confirm('Leave without saving your changes?')) {
+    history.pushState(null, '', shown);
+    return;
+  }
+  unsavedEdit = () => false;
+  shown = location.hash;
+  printPanel.close();
+  stopScroll();
+  document.activeElement?.blur();
+  current = null;
+  onPaper = false;
+  sizing = 'both';
+  undos = [];
+  useSizes(+localStorage.getItem(ZOOM));
+  const [, page, id] = location.hash.split('/');
+  if (page === 'song') showSong(id);
+  else if (page === 'edit') showEdit(id);
+  else showList();
+  scrollTo(0, 0);
+  if (current) keepAwake();
+  else wakeLock?.release();
+}
+
+addEventListener('hashchange', route);
+addEventListener('beforeunload', (e) => { if (unsavedEdit()) e.preventDefault(); });
+addEventListener('storage', (e) => { // another window changed the songs
+  if (e.key !== SONGS) return;
+  songs = load();
+  if (current) showSong(current.id);
+  else if (!location.hash.startsWith('#/edit')) showList();
+});
+addEventListener('keydown', (e) => {
+  const size = { '+': 0.1, '=': 0.1, '-': -0.1, _: -0.1, 0: 0 }[e.key];
+  if ((e.metaKey || e.ctrlKey) && !e.altKey && size !== undefined) {
+    e.preventDefault(); // replaces the browser zoom, which would also grow the buttons
+    if (!printPanel.open) setSizes(size ? zoom + size : 1, size ? chordZoom + size : 1);
+    return;
+  }
+  if (!current) return;
+  if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'p') {
+    e.preventDefault();
+    if (printPanel.open) printNow(); else openPrint();
+  } else if (printPanel.open || e.target.closest('textarea')) {
+    return; // a space typed in a note must not start the scroll
+  } else if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === 'z' && !e.target.closest('input[aria-label]')) {
+    e.preventDefault();
+    undo();
+  } else if ((e.metaKey || e.ctrlKey) && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+    e.preventDefault();
+    current.step(e.key === 'ArrowUp' ? 1 : -1);
+  } else if (e.key === ' ' && !e.target.closest('button, input')) {
+    e.preventDefault();
+    if (scroll.on) stopScroll(); else if (app.querySelector('[data-focus=play]')?.offsetParent) startScroll();
+  }
+});
+
+route();
+navigator.storage?.persist?.();
+navigator.serviceWorker?.register('sw.js');

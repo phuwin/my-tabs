@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>My Tab</title>
+<meta name="theme-color" content="#ffd400">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="My Tab">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<script>
+if (localStorage.getItem('my-tab-dark')) {
+  document.documentElement.dataset.dark = '';
+  document.querySelector('meta[name=theme-color]').content = '#000000';
+}
+</script>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.png">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="print.css" media="print" id="print-css">
+<style id="print-page"></style>
+</head>
+<body>
+<main id="app"></main>
+<dialog id="print-panel" aria-label="Print"></dialog>
+<p id="status" role="status"></p>
+<script type="module" src="app.js"></script>
+</body>
+</html>

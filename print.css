@@ -1,0 +1,32 @@
+/* Paper: black ink, no controls. Loaded with media="print".
+   app.js sets --size, --columns and --spread so the song fills one page. All sizes here follow --size. */
+@page { margin: 10mm; } /* app.js adds A4, portrait or landscape */
+:root, :root[data-dark] { color-scheme: light; }
+html, body { background: #fff; color: #000; }
+body { font-size: var(--size, 11pt); padding: 0; }
+.bar, .side, .corner, .notes, #status, dialog { display: none !important; }
+.song { padding: 0; }
+.head, .columns .head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 .7em; padding: 0 0 .5em; }
+.head h1, .columns .head h1 { font: 700 1.7em/1 var(--narrow); letter-spacing: 0; }
+.artist { margin: 0; font-size: 1em; }
+.sheet, .columns .sheet { padding: 0; font-size: 1em; font-weight: 400; columns: var(--columns, 1); column-gap: 6mm; }
+.chord, .chord.mark, .section, .artist, .warn { color: #000; }
+.chord { font: 700 calc(1.2em * var(--chord-size, 1))/1 var(--narrow); padding-right: .35em; }
+.chord.mark { font-weight: 500; }
+/* Paper letters are narrower than screen letters: about .8 for chords and .75 for words. */
+.part { padding-right: calc(1em * max(0, (var(--need, -1) * .8 + .35) * 1.2 * var(--chord-size, 1) - var(--have, 0) * .75)); }
+.bare .part { padding: 0; }
+.bare .chord { padding: 0; }
+.line-edit { outline-width: 2px; outline-offset: 2px; margin-bottom: calc(.15em + var(--spread, 0em)); }
+.line-edit .words-row { font-family: var(--words, inherit); line-height: 1.15; }
+.line-edit .chords-row { font: 700 calc(1.2em * var(--chord-size, 1))/1.05 var(--narrow); }
+.tab { font-size: .85em; }
+.line, .text { break-inside: avoid; margin-bottom: calc(.15em + var(--spread, 0em)); }
+.lyric, .text { font-family: var(--words, inherit); }
+.lyric { line-height: 1.15; min-height: 1.15em; }
+.gap { height: .5em; }
+.section { margin: 0 0 .1em; }
+.group { break-inside: var(--whole, avoid); margin-bottom: calc(.15em + var(--spread, 0em) + var(--gap, 0) * (.45em + var(--spread, 0em))); }
+.group > :last-child { margin-bottom: 0; } /* space below a verse belongs to the group, so a page end drops it */
+.section { break-after: avoid; }
+.group:last-child { margin-bottom: 0; }
