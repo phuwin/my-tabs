@@ -140,7 +140,7 @@ The up arrow button does not read text files. To add a text file to My Tab, copy
 The songs stay in the browser. If you delete the browser data, you delete the songs.
 
 1. Press the down arrow button on the song list. On a phone, press the button with three dots, and then **Back up**. The app makes a JSON file with your songs and set lists.
-2. Select where to save the file. Use a safe place, such as Google Drive.
+2. Select where to save the file. Use a safe place, such as Google Drive. On an Android phone, the name of the file ends with `.json.txt`. My Tab can open this file too.
 
 Chrome and Edge ask where to save a file. Safari and Firefox use the download folder from their settings. To get the question in these browsers, change the download setting of the browser.
 

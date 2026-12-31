@@ -18,7 +18,7 @@ function load() {
     return { songs: readBackup(raw), sets: readSets(raw) };
   } catch {
     localStorage.setItem(`${SONGS}-damaged-${Date.now()}`, raw); // keep it, do not overwrite it
-    setTimeout(() => say('Could not read saved songs. A copy is kept in browser storage.'));
+    setTimeout(() => say('Could not read saved songs. A copy is kept in browser storage.', true));
     return { songs: [], sets: [] };
   }
 }
@@ -58,11 +58,30 @@ function el(tag, props = {}, ...children) {
 }
 
 let statusTimer;
-function say(text) {
-  statusBox.textContent = text;
+// Shows a message over the dimmed page. A tap, OK or Escape closes it. With `stay`, it does not close alone.
+// The focus does not move, so you can continue to type.
+function say(text, stay = false) {
+  const [first, ...rest] = text.split(/\. (?=[A-Z])/), time = Math.max(4000, text.length * 80);
+  const more = rest.join('. ');
+  statusBox.replaceChildren(el('div', { className: 'toast' },
+    el('strong', {}, first.replace(/\.$/, '')), more && el('span', {}, more),
+    el('button', { className: 'main' }, 'OK'),
+    !stay && el('i', { style: `animation-duration: ${time}ms` })));
   clearTimeout(statusTimer);
-  statusTimer = setTimeout(() => { statusBox.textContent = ''; }, 4000);
+  if (!stay) statusTimer = setTimeout(hush, time);
 }
+function hush() {
+  clearTimeout(statusTimer);
+  statusBox.replaceChildren();
+}
+statusBox.addEventListener('mousedown', (e) => e.preventDefault()); // keeps the focus
+statusBox.addEventListener('click', hush);
+addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape' || !statusBox.firstChild) return;
+  e.preventDefault();
+  e.stopImmediatePropagation(); // only the message closes
+  hush();
+}, true);
 
 // On a wide screen the song scrolls beside the controls, so its scrollbar is left of them. See style.css.
 const scroller = () => (getComputedStyle(document.documentElement).overflowY === 'hidden' ? document.body : document.documentElement);
@@ -220,11 +239,16 @@ function songLink(s, href, { query, line, shift } = {}) {
     shift !== undefined && el('span', {}, chords.length ? keyName(shiftKey(originalKey(s, chords), shift)) : ''));
 }
 
+// Chrome on Android does not share .json files, and canShare() does not tell. It does share text files.
+// Only Chrome and its relatives have userAgentData. An iPhone shares .json.
+const asShareable = (file) => (navigator.userAgentData && file.name.endsWith('.json') ? new File([file], `${file.name}.txt`, { type: 'text/plain' }) : file);
+
 // Asks where the files go. Returns false if the person cancelled, or if it failed.
 async function sendFiles(files) {
   try {
     // Phones and tablets get the share sheet, which offers Google Drive.
-    if (matchMedia('(pointer: coarse)').matches && navigator.canShare?.({ files })) await navigator.share({ files });
+    const allowed = files.map(asShareable);
+    if (matchMedia('(pointer: coarse)').matches && navigator.canShare?.({ files: allowed })) await navigator.share({ files: allowed });
     else if (files.length === 1 && window.showSaveFilePicker) {
       const [file] = files;
       const type = { accept: { [file.type]: [file.name.slice(file.name.lastIndexOf('.'))] } };
@@ -235,7 +259,8 @@ async function sendFiles(files) {
     } else await download(files);
     return true;
   } catch (e) {
-    if (e.name !== 'AbortError') say('This failed. Not all files were saved or sent.');
+    if (e.name === 'NotAllowedError' || e.name === 'SecurityError') { await download(files); return true; } // the browser refused, so save the usual way
+    if (e.name !== 'AbortError') say('This failed. Not all files were saved or sent.', true);
     return false;
   }
 }
@@ -291,7 +316,7 @@ async function restore(files) {
   const problem = bad.length > 0 && `Not a My Tab file: ${bad.join(', ')}`;
   if (!read.length) {
     showList();
-    say(`${problem}. Nothing changed.`);
+    say(`${problem}. Nothing changed.`, true);
     return;
   }
   read.sort((a, b) => a.noNotes - b.noNotes); // for the same version of a song, the file with notes wins
@@ -304,7 +329,7 @@ async function restore(files) {
   if (!store(nextSongs, nextSets)) return;
   showList();
   const changes = [songCount && `Songs changed: ${songCount}`, setCount && `Set lists changed: ${setCount}`].filter(Boolean);
-  say([changes.join('. ') || 'You already have the newest songs', problem].filter(Boolean).join('. '));
+  say([changes.join('. ') || 'You already have the newest songs', problem].filter(Boolean).join('. '), !!problem);
 }
 
 // ---------- Share songs ----------
