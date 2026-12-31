@@ -113,6 +113,15 @@ const own = { columns: false, sections: false, zoom: 1.4, chords: 0.7, print: { 
 assert.deepEqual(file([s('a', 1, { look: own })])[0].look, own);
 assert.equal(m.readLook({ zoom: 1.4 }).chords, 1.4);
 assert.equal(file([s('a', 1, { notes: 'Capo 2' })])[0].notes, 'Capo 2');
+// Songs for another person
+const noted = [s('a', 5, { notes: 'Secret' })];
+assert.ok(!m.shareFile(noted, false).includes('Secret'));
+assert.equal(m.readBackup(m.shareFile(noted, true))[0].notes, 'Secret');
+const shared = m.shareFile(noted, false);
+const received = m.mergeSongs([s('a', 1, { notes: 'Mine' })], m.readBackup(shared), m.lacksNotes(shared));
+assert.deepEqual([received.songs[0].updatedAt, received.songs[0].notes, received.unsaved], [5, 'Mine', true]); // the new song, with my notes
+assert.equal(m.lacksNotes(m.shareFile(noted, true)), false);
+
 // Search
 const library = [
   { id: 'lyric', title: 'First', artist: 'Someone', text: "[Chorus]\n[G]Morning came in side[D]ways\nDon't stop now" },

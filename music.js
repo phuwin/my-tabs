@@ -374,8 +374,15 @@ export function readSets(json) {
   });
 }
 
+// A file with some songs for another person. `noNotes` tells mergeSongs that the notes were left out, not deleted.
+export const shareFile = (songs, withNotes) => JSON.stringify(withNotes
+  ? { app: 'my-tab', songs }
+  : { app: 'my-tab', noNotes: true, songs: songs.map(({ notes, ...song }) => song) }, null, 1);
+export const lacksNotes = (json) => JSON.parse(json).noNotes === true;
+
 // Also merges set lists. Newest version of each song wins. `unsaved` is true when this device has something the file lacks.
-export function mergeSongs(local, incoming) {
+// With `noNotes`, a song keeps the notes of this device, and the file is no backup of them.
+export function mergeSongs(local, incoming, noNotes = false) {
   const byId = new Map(local.map((s) => [s.id, s]));
   const inFile = new Map(incoming.map((s) => [s.id, s]));
   let changed = 0;
@@ -383,9 +390,9 @@ export function mergeSongs(local, incoming) {
     const mine = byId.get(s.id);
     if (mine && mine.updatedAt >= s.updatedAt) continue;
     if (mine || !s.deleted) changed++;
-    byId.set(s.id, s);
+    byId.set(s.id, noNotes && mine && !s.deleted ? { ...s, notes: mine.notes } : s);
   }
   const songs = [...byId.values()];
-  const unsaved = songs.some((s) => !(inFile.get(s.id)?.updatedAt >= s.updatedAt));
+  const unsaved = noNotes || songs.some((s) => !(inFile.get(s.id)?.updatedAt >= s.updatedAt));
   return { songs, changed, unsaved };
 }

@@ -52,6 +52,8 @@ Capital letters, accents and punctuation make no difference. For example, `dont`
 
 A set list has the same search field. It shows the matching songs in the set list, and below them the matching songs that you can add. The arrow buttons for the order come back when you clear the search field.
 
+![A search for a word in the lyrics. The app marks the word in each song that it finds.](screenshots/search.png)
+
 ## Change the key
 
 Press **−** or **+** below the key name. Each press moves the song by one semitone. The app keeps the original text, so you can always go back to the original key.
@@ -87,6 +89,8 @@ When you change the key of a song from a set list, only that set list gets the n
 
 If you delete a set list, the songs stay.
 
+![A set list with five songs. Each song has buttons for its order.](screenshots/set-list.png)
+
 ## Print a song
 
 Press **Print**, or press Command+P on a Mac. The app finds the largest text that puts the song on one A4 page.
@@ -105,7 +109,19 @@ You can change the key, the direction, the columns, the text size and the chord 
 - The sidebar button shows or hides the controls. Command+B on a Mac does the same. On a phone, a button with three dots opens them as a menu.
 - A phone does not show **Print** or **Back**. To go back to the song list, use the back gesture of the phone.
 
-<img src="screenshots/phone-dark.png" alt="The song page on a phone in dark mode." width="300">
+<img src="screenshots/phone-dark.png" alt="The song page on a phone in dark mode, with the menu open." width="300">
+
+## Share songs with a friend
+
+1. Press **Share** on the song list.
+2. Select the songs. You can use the search field to find them.
+3. Press the **Share** button at the top. On a phone or a tablet, select an app, such as Google Drive. On a computer, the browser downloads a file.
+4. Send the file to your friend.
+5. Your friend opens My Tab, presses the up arrow button on the song list and selects the file. Your friend can select more than one file.
+
+The file does not include your notes, unless you select **Include my notes**. It does not include your set lists. The songs of your friend stay. If your friend has the same song, the newest version stays.
+
+The file is a copy. If you change a song later, send a new file.
 
 ## Back up your songs
 
@@ -114,7 +130,7 @@ The songs stay in the browser. If you delete the browser data, you delete the so
 1. Press the down arrow button on the song list. The browser downloads a JSON file with your songs and set lists.
 2. Put the file in a safe place, such as Google Drive.
 
-To get the songs back, press the up arrow button and select the file. The backup does not include the changes that you make in the print preview.
+To get the songs back, press the up arrow button and select the file. You can select more than one file at the same time. The backup does not include the changes that you make in the print preview.
 
 The browser connects the songs to the web address of the app. Back up the songs before you move the app to a different address.
 
@@ -126,7 +142,7 @@ You need Node.js. Run this command:
 node test.mjs
 ```
 
-The command tests the chord names, the key changes, the song text, the search and the backup.
+The command tests the chord names, the key changes, the song text, the search, the shared files and the backup.
 
 ## Files
 

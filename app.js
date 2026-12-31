@@ -1,6 +1,6 @@
 import {
   readRows, toBlock, parseSong, chordsIn, guessKey, parseKey, keyName, shiftKey, transpose,
-  changeChords, findSongs, markMatches, readBackup, readSets, readLook, mergeSongs,
+  changeChords, findSongs, markMatches, readBackup, readSets, readLook, mergeSongs, shareFile, lacksNotes,
 } from './music.js';
 import { createSheet } from './sheet.js';
 
@@ -172,7 +172,7 @@ function searchField(value, onSearch) {
 function showList() {
   document.title = 'My Tab';
   const list = songs.filter((s) => !s.deleted).sort((a, b) => a.title.localeCompare(b.title));
-  const picker = el('input', { type: 'file', 'aria-label': 'Restore', onchange: () => restore(picker.files[0]) });
+  const picker = el('input', { type: 'file', multiple: true, 'aria-label': 'Restore', onchange: () => restore([...picker.files]) });
   const results = el('div', {});
   const draw = () => {
     const found = findSongs(list, listQuery);
@@ -185,6 +185,7 @@ function showList() {
     el('div', { className: 'bar' },
       el('button', { className: 'main', onclick: () => go('/edit/new') }, 'Add song'),
       el('button', { onclick: () => go('/sets') }, 'Set lists'),
+      el('button', { onclick: () => go('/share'), disabled: !list.length }, 'Share'),
       el('span', { className: 'note push' }, localStorage.getItem(DIRTY) ? 'Changes since last backup' : ''),
       themeButton(),
       el('div', { className: 'joined' },
@@ -211,42 +212,111 @@ function songLink(s, href, { query, line, shift = s.shift } = {}) {
     el('span', {}, chords.length ? keyName(shiftKey(originalKey(s, chords), shift)) : ''));
 }
 
-async function backUp() {
-  const file = new File([toFile(songs, sets)], 'my-tab-songs.json', { type: 'application/json' });
+// Returns false if the person closed the share sheet, or if it failed.
+async function sendFile(text, name) {
+  const file = new File([text], name, { type: 'application/json' });
   // Tablets get the share sheet, which offers Google Drive. A Mac gets a download.
   if (matchMedia('(pointer: coarse)').matches && navigator.canShare?.({ files: [file] })) {
     try {
       await navigator.share({ files: [file] });
     } catch (e) {
-      if (e.name !== 'AbortError') say('Sharing failed. Songs are not backed up.');
-      return;
+      if (e.name !== 'AbortError') say('Sharing failed. Nothing was sent.');
+      return false;
     }
   } else {
     const url = URL.createObjectURL(file);
     el('a', { href: url, download: file.name }).click();
     setTimeout(() => URL.revokeObjectURL(url), 10000);
   }
+  return true;
+}
+
+async function backUp() {
+  if (!await sendFile(toFile(songs, sets), 'my-tab-songs.json')) return;
   localStorage.setItem(DIRTY, '');
   showList();
   say('Backup file created. Keep it in Google Drive.');
 }
 
-async function restore(file) {
-  if (!file) return;
-  let result, setResult;
-  try {
-    const text = await file.text();
-    result = mergeSongs(songs, readBackup(text));
-    setResult = mergeSongs(sets, readSets(text));
-  } catch {
+async function restore(files) {
+  if (!files.length) return;
+  const read = [], bad = [];
+  for (const file of files) {
+    try {
+      const text = await file.text();
+      read.push({ songs: readBackup(text), sets: readSets(text), noNotes: lacksNotes(text) });
+    } catch {
+      bad.push(file.name);
+    }
+  }
+  const problem = bad.length > 0 && `Not a My Tab file: ${bad.join(', ')}`;
+  if (!read.length) {
     showList();
-    say('This file is not a My Tab backup. Nothing changed.');
+    say(`${problem}. Nothing changed.`);
     return;
   }
-  if (!store(result.songs, result.unsaved || setResult.unsaved, setResult.songs)) return;
+  read.sort((a, b) => a.noNotes - b.noNotes); // for the same version of a song, the file with notes wins
+  let nextSongs = songs, nextSets = sets;
+  for (const file of read) {
+    nextSongs = mergeSongs(nextSongs, file.songs, file.noNotes).songs;
+    nextSets = mergeSongs(nextSets, file.sets).songs;
+  }
+  // Only a file that has everything on this device is a full backup of it.
+  const unsaved = read.every((file) => mergeSongs(nextSongs, file.songs, file.noNotes).unsaved || mergeSongs(nextSets, file.sets).unsaved);
+  const songCount = mergeSongs(songs, nextSongs).changed, setCount = mergeSongs(sets, nextSets).changed;
+  if (!store(nextSongs, unsaved, nextSets)) return;
   showList();
-  const changes = [result.changed && `Songs changed: ${result.changed}`, setResult.changed && `Set lists changed: ${setResult.changed}`].filter(Boolean);
-  say(changes.join('. ') || 'You already have the newest songs');
+  const changes = [songCount && `Songs changed: ${songCount}`, setCount && `Set lists changed: ${setCount}`].filter(Boolean);
+  say([changes.join('. ') || 'You already have the newest songs', problem].filter(Boolean).join('. '));
+}
+
+// ---------- Share songs ----------
+
+function showShare() {
+  document.title = 'Share songs';
+  const list = songs.filter((s) => !s.deleted).sort((a, b) => a.title.localeCompare(b.title));
+  if (!list.length) return location.replace('#/');
+  const picked = new Set(); // song ids. A search hides songs, but they stay picked
+  let query = '';
+  const results = el('div', {});
+  const share = el('button', { className: 'main push', onclick: async () => {
+    const chosen = list.filter((s) => picked.has(s.id));
+    const title = chosen[0].title.replace(/[^\p{L}\p{M}\p{N} -]/gu, '').trim().slice(0, 60);
+    const name = chosen.length === 1 && title ? title : `my-tab-${chosen.length}-songs`;
+    if (await sendFile(shareFile(chosen, notes.checked), `${name}.json`)) say('File created. Your friend opens it with Restore.');
+  } });
+  const all = el('button', { onclick: () => {
+    const found = findSongs(list, query), clear = found.every(({ song }) => picked.has(song.id));
+    for (const { song } of found) if (clear) picked.delete(song.id); else picked.add(song.id);
+    draw();
+  } });
+  const notes = el('input', { type: 'checkbox' });
+  const count = () => {
+    const found = findSongs(list, query);
+    share.textContent = `Share ${picked.size} ${picked.size === 1 ? 'song' : 'songs'}`;
+    share.disabled = !picked.size;
+    all.textContent = found.length && found.every(({ song }) => picked.has(song.id)) ? 'Select none' : 'Select all';
+    all.disabled = !found.length;
+  };
+  const draw = () => {
+    const found = findSongs(list, query);
+    results.replaceChildren(found.length
+      ? el('ul', { className: 'songs pick' }, ...found.map(({ song, line }) => {
+        const box = el('input', { type: 'checkbox', checked: picked.has(song.id), onchange: () => {
+          if (box.checked) picked.add(song.id); else picked.delete(song.id);
+          count();
+        } });
+        return el('li', {}, el('label', {}, box, el('span', {}, ...songNames(song, query, line))));
+      }))
+      : el('p', { className: 'none', role: 'status' }, 'No songs found'));
+    count();
+  };
+  draw();
+  app.replaceChildren(
+    el('div', { className: 'bar' }, el('button', { onclick: () => go('/') }, 'All songs'), share),
+    searchField(query, (text) => { query = text; draw(); }),
+    el('div', { className: 'pick-options' }, all, el('label', { className: 'check' }, notes, 'Include my notes')),
+    results);
 }
 
 // ---------- Set lists ----------
@@ -1196,6 +1266,7 @@ function showPage() {
   const [, page, id, set] = location.hash.split('/');
   if (page === 'song') { openSet = set; showSong(id); }
   else if (page === 'edit') showEdit(id);
+  else if (page === 'share') showShare();
   else if (page === 'sets') showSets();
   else if (page === 'set') showSet(id);
   else showList();
