@@ -1,6 +1,6 @@
 import {
   readRows, toBlock, parseSong, chordsIn, guessKey, parseKey, keyName, shiftKey, transpose,
-  changeChords, findSongs, markMatches, readBackup, readSets, readLook, mergeSongs, shareFile, lacksNotes, songToText,
+  changeChords, findSongs, firstWords, markMatches, readBackup, readSets, readLook, mergeSongs, shareFile, lacksNotes, songToText,
 } from './music.js';
 import { createSheet } from './sheet.js';
 
@@ -120,13 +120,15 @@ const MOON = '<path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z"/>';
 const SUN = '<circle cx="12" cy="12" r="4.5"/><path d="M12 1.5v3M12 19.5v3M1.5 12h3M19.5 12h3M4.6 4.6l2.1 2.1M17.3 17.3l2.1 2.1M4.6 19.4l2.1-2.1M17.3 6.7l2.1-2.1"/>';
 const SAVE = '<path d="M12 3v11M7 9.5l5 5 5-5M3.5 16v4.5h17V16" fill="none"/>';
 const OPEN = '<path d="M12 15V4M7 8.5l5-5 5 5M3.5 16v4.5h17V16" fill="none"/>';
-const UP = '<path d="M12 20V5M5.5 11.5L12 5l6.5 6.5" fill="none"/>', DOWN = '<path d="M12 4v15M5.5 12.5L12 19l6.5-6.5" fill="none"/>', REMOVE = '<path d="M6 6l12 12M18 6L6 18" fill="none"/>';
+const UP = '<path d="M12 20V5M5.5 11.5L12 5l6.5 6.5" fill="none"/>', DOWN = '<path d="M12 4v15M5.5 12.5L12 19l6.5-6.5" fill="none"/>', REMOVE = '<path d="M4 6.5h16M9 6.5V4h6v2.5M6 6.5L7 20h10l1-13.5M10.2 10.5v5.5M13.8 10.5v5.5" fill="none"/>';
+const GRIP = '<path d="M12 3v18M7 8l5-5 5 5M7 16l5 5 5-5" fill="none"/>';
 const LEFT = '<path d="M15 5l-7 7 7 7" fill="none"/>', RIGHT = '<path d="M9 5l7 7-7 7" fill="none"/>';
 const PLAY = '<path d="M8 5v14l11-7z"/>', PAUSE = '<path d="M8.5 6v12M15.5 6v12" stroke-width="4"/>';
 const meter = (needle) => `<path d="M2.5 17.5a9.5 9.5 0 0 1 19 0M12 17.5l${needle}" fill="none"/><circle cx="12" cy="17.5" r=".8"/>`;
 const SLOWER = meter('-3.6-3.6'), FASTER = meter('3.6-3.6'); // a speedometer, with the needle left or right
+const DOTS = '<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>';
 const CONTROLS = '<g class="as-sidebar" fill="none"><rect x="2" y="3.5" width="20" height="17" rx="4"/><path d="M12.8 3.5v17"/><path d="M16.6 8.4h1.8M16.6 12h1.8" stroke-width="2"/></g>' // a wide screen has a sidebar
-  + '<g class="as-menu"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></g>';
+  + `<g class="as-menu">${DOTS}</g>`;
 const setIcon = (node, icon, name) => {
   node.querySelector('svg')?.remove();
   node.insertAdjacentHTML('afterbegin', `<svg viewBox="0 0 24 24" aria-hidden="true">${icon}</svg>`);
@@ -176,21 +178,26 @@ function showList() {
   const draw = () => {
     const found = findSongs(list, listQuery);
     results.replaceChildren(found.length
-      ? el('ul', { className: 'songs' }, ...found.map(({ song, line }) => el('li', {}, songLink(song, `#/song/${song.id}`, { query: listQuery, line }))))
+      ? el('ul', { className: 'songs library' }, ...found.map(({ song, line }) => el('li', {}, songLink(song, `#/song/${song.id}`, { query: listQuery, line }))))
       : el('p', { className: 'none', role: 'status' }, 'No songs found'));
   };
   if (list.length) draw();
+  // A wide screen shows all of these in one row. On a phone, `quick` and the menu button are at the bottom, and `more` is the menu.
+  const more = el('div', { className: 'more', popover: 'auto' },
+    el('button', { onclick: () => go('/share'), disabled: !list.length }, 'Share songs'),
+    el('div', { className: 'joined' },
+      setIcon(el('button', { className: 'icon', onclick: () => { more.hidePopover?.(); backUp(); }, disabled: !songs.length }, el('span', { className: 'as-menu' }, 'Back up')), SAVE, 'Back up'),
+      setIcon(el('label', { className: 'file icon' }, el('span', { className: 'as-menu' }, 'Restore or import'), picker), OPEN, 'Restore or import')));
   app.replaceChildren(
-    el('div', { className: 'bar' },
-      el('button', { className: 'main', onclick: () => go('/edit/new') }, 'Add song'),
-      el('button', { onclick: () => go('/sets') }, 'Set lists'),
-      el('button', { onclick: () => go('/share'), disabled: !list.length }, 'Share'),
-      el('span', { className: 'push' }),
+    el('div', { className: 'bar home-bar' },
+      el('div', { className: 'quick' },
+        el('button', { className: 'main', onclick: () => go('/edit/new') }, 'Add song'),
+        el('button', { onclick: () => go('/sets') }, 'Set lists')),
+      more,
+      setIcon(el('button', { className: 'icon dots', popoverTargetElement: more }), DOTS, 'More'),
       themeButton(),
-      el('div', { className: 'joined' },
-        setIcon(el('button', { className: 'icon', onclick: backUp, disabled: !songs.length }), SAVE, 'Back up'),
-        setIcon(el('label', { className: 'file icon' }, picker), OPEN, 'Restore'))),
-    ...(list.length ? [searchField(listQuery, (text) => { listQuery = text; draw(); }), results]
+      list.length > 0 && searchField(listQuery, (text) => { listQuery = text; draw(); })),
+    ...(list.length ? [results]
       : [el('div', { className: 'empty' },
         el('h1', {}, 'No songs on this device'),
         el('p', {}, 'Copy a song with chords above the lyrics, then paste it here. If you have a backup file, use Restore.'),
@@ -204,11 +211,13 @@ function songNames(s, query = '', line) {
   return [...name(s.title), s.artist && el('small', {}, ...name(s.artist)), line && el('small', { className: 'found' }, ...marked(line, true))];
 }
 
-function songLink(s, href, { query, line, shift = s.shift } = {}) {
-  const chords = chordsIn(parseSong(s.text));
+// `shift` shows the key, for a set list.
+function songLink(s, href, { query, line, shift } = {}) {
+  const chords = shift === undefined ? [] : chordsIn(parseSong(s.text));
+  const opening = !s.artist && !line && firstWords(s);
   return el('a', { href },
-    el('span', {}, ...songNames(s, query, line)),
-    el('span', {}, chords.length ? keyName(shiftKey(originalKey(s, chords), shift)) : ''));
+    opening ? el('span', { className: 'opens' }, el('b', {}, ...songNames(s, query)), el('small', {}, opening)) : el('span', {}, ...songNames(s, query, line)),
+    shift !== undefined && el('span', {}, chords.length ? keyName(shiftKey(originalKey(s, chords), shift)) : ''));
 }
 
 // Asks where the files go. Returns false if the person cancelled, or if it failed.
@@ -379,12 +388,45 @@ function showSets() {
         el('p', {}, 'A set list keeps songs in the order that you play them.')));
 }
 
+// Drags a row of a list by its handle. The other rows move out of the way. `drop` gets true, or false if the drag was stopped.
+function dragRow(e, drop) {
+  if (e.button || !e.isPrimary) return;
+  e.preventDefault(); // no text selection
+  const handle = e.currentTarget, row = handle.closest('li'), box = scroller();
+  const grab = e.clientY - row.getBoundingClientRect().top;
+  let y = e.clientY, shift = 0, frame;
+  const place = () => {
+    const natural = row.getBoundingClientRect().top - shift;
+    shift = y - grab - natural;
+    // Move the neighbor and not this row. A row that leaves the page for a moment loses the finger.
+    for (let next; (next = row.nextElementSibling) && shift > next.offsetHeight / 2;) { shift -= next.offsetHeight; row.before(next); }
+    for (let prev; (prev = row.previousElementSibling) && shift < -prev.offsetHeight / 2;) { shift += prev.offsetHeight; row.after(prev); }
+    row.style.transform = `translateY(${shift}px)`;
+    [...row.parentNode.children].forEach((li, i) => { li.querySelector('a').dataset.place = i + 1; });
+  };
+  const tick = () => { // scrolls while the row is near the top or the bottom of the screen
+    const by = y < 70 ? y - 70 : y > innerHeight - 70 ? y - innerHeight + 70 : 0;
+    if (by) { box.scrollTop += Math.max(-12, Math.min(12, by / 5)); place(); }
+    frame = requestAnimationFrame(tick);
+  };
+  const done = new AbortController(), on = { signal: done.signal };
+  const end = (dropped) => { done.abort(); cancelAnimationFrame(frame); drop(dropped); };
+  handle.setPointerCapture(e.pointerId);
+  handle.addEventListener('pointermove', (e) => { y = e.clientY; place(); }, on);
+  handle.addEventListener('pointerup', () => end(true), on);
+  handle.addEventListener('lostpointercapture', () => end(false), on); // a call, or a change in another window
+  addEventListener('keydown', (e) => { if (e.key === 'Escape') end(false); }, on);
+  row.classList.add('dragged');
+  tick();
+}
+
 function showSet(id) {
   // A new set list is saved with its first name or song, so an empty one leaves nothing behind.
   const set = findSet(id) ?? (id === 'new' && { id: crypto.randomUUID(), name: '', songs: [], shifts: {} });
   if (!set) return location.replace('#/sets');
   let adding = !songsIn(set).length;
   let query = '';
+  let editing = false; // on a phone, the buttons for the order take the place of the keys. A wide screen shows both
   const save = (change) => {
     if (!saveSet({ ...set, ...change })) return false;
     Object.assign(set, change);
@@ -426,26 +468,34 @@ function showSet(id) {
           '+ ', ...songNames(s, query, line)))))
         : others.length ? el('p', { className: 'note' }, 'No other songs found.') : el('p', { className: 'note' }, songs.some((s) => !s.deleted) ? 'All your songs are in this set list.' : 'You have no songs yet. Add a song first.'));
     results.replaceChildren(
-      el('ol', { className: 'songs set' }, ...found.map(({ song: s, line }) => {
+      el('ol', { className: `songs set ${editing ? 'editing' : ''}` }, ...found.map(({ song: s, line }) => {
         const i = ids.indexOf(s.id);
         const link = songLink(s, `#/song/${s.id}/${set.id}`, { query, line, shift: shiftIn(s, set) });
         link.dataset.place = i + 1;
-        return el('li', {}, link, el('div', { className: 'order' },
+        const row = el('li', {}, link, el('div', { className: 'order' },
+          // The arrows do the same for a keyboard or a screen reader. A phone shows only the handle.
+          !searching && ids.length > 1 && setIcon(el('span', { className: 'grip', onpointerdown: (e) => dragRow(e, (dropped) => {
+            if (dropped) save({ songs: [...row.parentNode.children].map((li) => li.dataset.id) });
+            if (row.isConnected) draw([]);
+          }) }), GRIP, 'Drag to change the order'),
           // The songs between two results are hidden, so a move would look wrong.
-          !searching && button(`up-${s.id}`, UP, `Move ${s.title} up`, { disabled: !i, onclick: () => move(i, -1) }),
-          !searching && button(`down-${s.id}`, DOWN, `Move ${s.title} down`, { disabled: i === ids.length - 1, onclick: () => move(i, 1) }),
+          !searching && button(`up-${s.id}`, UP, `Move ${s.title} up`, { className: 'icon arrow', disabled: !i, onclick: () => move(i, -1) }),
+          !searching && button(`down-${s.id}`, DOWN, `Move ${s.title} down`, { className: 'icon arrow', disabled: i === ids.length - 1, onclick: () => move(i, 1) }),
           button(`remove-${s.id}`, REMOVE, `Remove ${s.title} from the set list`, { onclick: () => change(ids.filter((x) => x !== s.id), 'add') })));
+        row.dataset.id = s.id;
+        return row;
       })),
       searching && !found.length ? el('p', { className: 'none' }, 'No songs found in this set list') : '',
       add);
     if (focus !== 'search') app.replaceChildren(
       el('div', { className: 'bar' },
         el('button', { onclick: () => go('/sets') }, 'Set lists'),
-        findSet(set.id) && el('button', { className: 'push', onclick: () => {
+        findSet(set.id) && el('button', { className: editing ? 'push' : 'push wide-only', onclick: () => {
           if (!confirm(`Delete "${setName(set)}"? The songs stay. You cannot undo this.`)) return;
           // Keep an empty marker, so an older backup does not bring the set list back.
           if (saveSet({ ...set, name: '', songs: [], shifts: {}, deleted: true })) location.replace('#/sets');
-        } }, 'Delete')),
+        } }, 'Delete'),
+        findSet(set.id) && el('button', { className: `narrow-only ${editing ? 'main' : 'push'}`, 'data-focus': 'edit', onclick: () => { editing = !editing; draw(['edit']); } }, editing ? 'Done' : 'Edit')),
       el('div', { className: 'set-name' }, name),
       songs.some((s) => !s.deleted) && searchField(query, (text) => { query = text; draw('search'); }), // keeps this field, and draws only the results
       results);
@@ -1294,7 +1344,7 @@ function showEdit(id) {
   app.replaceChildren(el('div', { className: 'edit' },
     el('div', { className: 'bar' },
       el('button', { onclick: () => leave(old ? songPage : '#/') }, 'Cancel'),
-      old && el('button', { onclick: remove }, 'Delete'),
+      old && setIcon(el('button', { className: 'icon', onclick: remove }), REMOVE, 'Delete this song'),
       el('button', { className: 'main push', onclick: save }, 'Save')),
     el('div', { className: 'fields' },
       el('label', { className: 'title' }, 'Title', title),
@@ -1346,6 +1396,16 @@ function route() {
 
 // Command+Shift+Z, or Control+Y on Windows. Command+Y stays with the browser.
 const isRedo = (e) => ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 'z') || (e.ctrlKey && !e.shiftKey && e.key.toLowerCase() === 'y');
+
+// A tap beside the open menu of the song list only closes it. Without this, it also opens the song below the finger.
+let closesMenu = false;
+addEventListener('pointerdown', (e) => {
+  closesMenu = 'popover' in HTMLElement.prototype && !!document.querySelector('.more:popover-open') && !e.target.closest('.more, .dots');
+}, true);
+addEventListener('click', (e) => {
+  if (closesMenu) { e.preventDefault(); e.stopPropagation(); }
+  closesMenu = false;
+}, true);
 
 addEventListener('hashchange', route);
 addEventListener('beforeunload', (e) => { if (unsavedEdit()) e.preventDefault(); });

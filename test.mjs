@@ -151,6 +151,11 @@ assert.equal(search('sideways dont'), 'lyric'); // over the end of a line
 assert.equal(search('chorus'), ''); // not a lyric
 assert.equal(m.findSongs(library, 'dont stop')[0].line, "Don't stop now");
 assert.equal(m.findSongs(library, 'sideways dont')[0].line, 'Morning came in sideways');
+assert.equal(m.firstWords(library[0]), 'Morning came in sideways');
+assert.equal(m.firstWords({ text: 'Capo 2\n\nG      C\nHello  there' }), 'Hello there');
+assert.equal(m.firstWords({ text: 'Only words' }), 'Only words');
+assert.equal(m.firstWords({ text: '[G]One two three four five six' }), 'One two three four five…');
+assert.equal(m.firstWords({ text: '[Intro]\nG C D' }), '');
 library[0].text = 'New words';
 assert.equal(search('new words'), 'lyric');
 

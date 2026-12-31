@@ -42,7 +42,9 @@ Chords in brackets:
 
 An empty line starts a new paragraph. A name in brackets, such as `[Chorus]`, is the name of a section.
 
-![The song list. Each song shows its key.](screenshots/songs.png)
+If a song has no artist, the list shows the first five words of its lyrics.
+
+![The song list. Each song shows its title and artist.](screenshots/songs.png)
 
 ## Find a song
 
@@ -78,10 +80,10 @@ The **Edit** button opens the title, the artist, the original key and the full t
 
 A set list keeps songs in the order that you play them. You can have more than one set list, and a song can be in all of them.
 
-1. Press **Set lists** on the song list.
+1. Press **Set lists** on the song list. On a phone, this button is at the bottom.
 2. Press **New set list** and type a name.
 3. Open **Add songs** and press each song.
-4. Press the arrow buttons to change the order. Press the cross to delete a song from the set list. The song stays in the app.
+4. Drag the arrow with two points to change the order. On a wide screen, you can also press the arrow buttons. On a phone, press **Edit** first. Press the trash can to delete a song from the set list. The song stays in the app.
 
 Open a song from the set list. The controls show the place of the song, such as **2 of 8**, between the **Previous** and **Next** buttons. On a phone, a button below the song also opens the next song.
 
@@ -113,7 +115,7 @@ You can change the key, the direction, the columns, the text size and the chord 
 
 ## Share songs with a friend
 
-1. Press **Share** on the song list.
+1. Press **Share songs** on the song list. On a phone, press the button with three dots first.
 2. Select the songs. You can use the search field to find them.
 3. Press the **Share** button at the top. On a phone or a tablet, select an app, such as Google Drive. On a computer, select where to save the file.
 4. Send the file to your friend.
@@ -137,12 +139,12 @@ The up arrow button does not read text files. To add a text file to My Tab, copy
 
 The songs stay in the browser. If you delete the browser data, you delete the songs.
 
-1. Press the down arrow button on the song list. The app makes a JSON file with your songs and set lists.
+1. Press the down arrow button on the song list. On a phone, press the button with three dots, and then **Back up**. The app makes a JSON file with your songs and set lists.
 2. Select where to save the file. Use a safe place, such as Google Drive.
 
 Chrome and Edge ask where to save a file. Safari and Firefox use the download folder from their settings. To get the question in these browsers, change the download setting of the browser.
 
-To get the songs back, press the up arrow button and select the file. You can select more than one file at the same time. The backup does not include the changes that you make in the print preview.
+To get the songs back, press the up arrow button and select the file. On a phone, press the button with three dots, and then **Restore or import**. You can select more than one file at the same time. The backup does not include the changes that you make in the print preview.
 
 The browser connects the songs to the web address of the app. Back up the songs before you move the app to a different address.
 

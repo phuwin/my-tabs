@@ -280,11 +280,18 @@ function lyricLines(song) {
   let known = lyrics.get(song);
   if (known?.text !== song.text) {
     const rows = readRows(song.text).filter((row) => ['line', 'text'].includes(toBlock(row).type)); // no section names or tabs
-    const lines = rows.map((row) => (row.pieces ? row.lyric : row.source).trim()).map((line) => ({ line, plain: plain(line) })).filter((l) => l.plain);
+    const lines = rows.map((row) => ({ line: (row.pieces ? row.lyric : row.source).trim(), sung: !!row.pieces })).map((l) => ({ ...l, plain: plain(l.line) })).filter((l) => l.plain);
     known = { text: song.text, lines, all: lines.map((l) => l.plain).join(' ') };
     lyrics.set(song, known);
   }
   return known;
+}
+
+// The first five words that you sing. A line with chords goes before a line such as "Capo 2".
+export function firstWords(song) {
+  const { lines } = lyricLines(song);
+  const words = (lines.find((l) => l.sung) ?? lines[0])?.line.split(/\s+/) ?? [];
+  return words.slice(0, 5).join(' ') + (words.length > 5 ? '…' : '');
 }
 
 // Returns [{ song, line }]. First the songs with all the words in the title and the artist, then the songs
