@@ -164,5 +164,6 @@ The command tests the chord names, the key changes, the song text, the search, t
 | `sheet.js` | Edits a line on the song page and in the print preview |
 | `music.js` | Reads the chords and changes the key |
 | `style.css`, `print.css` | Set the design of the screen and of the paper |
+| `fonts/` | Has the Nunito Sans font, with all the Vietnamese letters. The license is in `OFL.txt` |
 | `sw.js` | Lets the app open without a network |
 | `test.mjs` | Tests `music.js` |

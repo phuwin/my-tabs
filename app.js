@@ -461,8 +461,10 @@ function showSet(id) {
 // ---------- Song ----------
 
 const pen = document.createElement('canvas').getContext('2d');
+// The app measures letters, so the fonts must be there first. One letter for each font file.
+const loadFonts = (doc) => Promise.all(["1000 1em 'Nunito Sans'", "700 1em 'Nunito Sans Narrow'"].map((font) => doc.fonts.load(font, 'ašồ'))).catch(() => {});
 function emWidth(text, weight) {
-  pen.font = `${weight} 100px 'Avenir Next', Roboto, sans-serif`;
+  pen.font = `${weight} 100px 'Nunito Sans', Roboto, sans-serif`; // the same as --font in style.css
   return pen.measureText(text).width / 100;
 }
 
@@ -599,7 +601,7 @@ function showSong(id) {
       // Words under one chord stay on one line, or the chord could stick out at the right edge.
       if (covered || word[0].piece) out.push(word); else out.at(-1).push(...word);
       for (const p of word) {
-        if (p.piece) { close(); need = emWidth(nameOf(p.piece), 900); have = 0; }
+        if (p.piece) { close(); need = emWidth(nameOf(p.piece), 1000); have = 0; }
         have += emWidth(p.text, 600);
         last = p;
       }
@@ -1151,6 +1153,7 @@ function openPrint() {
     });
   };
   Promise.all([main, strip].map((frame) => new Promise((done) => { frame.onload = done; })))
+    .then(() => Promise.all([main, strip].map((frame) => frame.contentDocument && loadFonts(frame.contentDocument))))
     .then(() => { if (current && printPanel.contains(main)) { listen(); copySong(); } });
   const look = (change) => soon(() => { current.setLook(change); copySong(); });
 
@@ -1400,6 +1403,9 @@ if (history.length === 1 && location.hash.length > 2) {
   history.replaceState(null, '', '#/');
   history.pushState(null, '', hash);
 }
+const fonts = loadFonts(document);
+const late = await Promise.race([fonts, new Promise((done) => setTimeout(done, 1000, true))]);
 route();
+if (late === true) fonts.then(() => { if (current && !app.querySelector('.line-edit')) showSong(current.id); }); // a slow network: measure again
 navigator.storage?.persist?.();
 navigator.serviceWorker?.register('sw.js');

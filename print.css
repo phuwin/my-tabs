@@ -14,8 +14,8 @@ body { font-size: var(--size, 11pt); padding: 0; }
 .chord, .chord.mark, .section, .artist, .warn { color: #000; }
 .chord { font: 700 calc(1.2em * var(--chord-size, 1))/1 var(--narrow); padding-right: .35em; }
 .chord.mark { font-weight: 500; }
-/* Paper letters are narrower than screen letters: about .8 for chords and .75 for words. */
-.part { padding-right: calc(1em * max(0, (var(--need, -1) * .8 + .35) * 1.2 * var(--chord-size, 1) - var(--have, 0) * .75)); }
+/* Paper letters are narrower than screen letters: about .82 for chords and .8 for words. */
+.part { padding-right: calc(1em * max(0, (var(--need, -1) * .82 + .35) * 1.2 * var(--chord-size, 1) - var(--have, 0) * .8)); }
 .bare .part { padding: 0; }
 .bare .chord { padding: 0; }
 .line-edit { outline-width: 2px; outline-offset: 2px; margin-bottom: calc(.15em + var(--spread, 0em)); }

@@ -1,6 +1,7 @@
 // Serves the app from cache, so it opens with no network. Fetches a fresh copy for the next start.
 const CACHE = 'my-tab';
-const FILES = ['./', 'index.html', 'style.css', 'print.css', 'app.js', 'music.js', 'sheet.js', 'manifest.webmanifest', 'icon.png'];
+const FILES = ['./', 'index.html', 'style.css', 'print.css', 'app.js', 'music.js', 'sheet.js', 'manifest.webmanifest', 'icon.png',
+  ...['latin', 'latin-ext', 'vietnamese'].map((name) => `fonts/nunito-sans-${name}.woff2`)];
 
 self.addEventListener('install', (e) => {
   self.skipWaiting();
