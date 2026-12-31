@@ -28,6 +28,7 @@ body {
 }
 h1, h2, p { margin: 0; }
 button, select, input, textarea { font: inherit; color: inherit; }
+button, .file, .check, legend { -webkit-user-select: none; user-select: none; }
 button, .file {
   min-height: 44px; padding: 8px 16px; border: 2px solid var(--ink); border-radius: 0;
   background: none; cursor: pointer; touch-action: manipulation; font-weight: 600;
@@ -195,6 +196,14 @@ button:disabled { opacity: .4; cursor: default; }
 .paper-edit { flex: none; display: flex; align-items: center; gap: 8px; padding: 8px 12px; color: #fff; border-top: 1px solid #555; }
 .paper-edit p { flex: 1; margin: 0; font-size: 16px; line-height: 1.25; }
 .paper-edit button { min-height: 40px; padding: 4px 14px; color: #fff; background: #000; border-color: #fff; }
+/* Loader. The wait is in the animation, so fast work never shows it. transform and opacity
+   move even while the script is busy. */
+.stage { position: relative; }
+.stage.busy::after {
+  content: ''; position: absolute; z-index: 1; inset: 0 auto auto 0; width: 30%; height: 6px; background: var(--ground);
+  opacity: 0; animation: load .9s .12s linear infinite; will-change: transform, opacity;
+}
+@keyframes load { from { opacity: 1; transform: translateX(-100%); } to { opacity: 1; transform: translateX(334%); } }
 .preview .stage iframe { pointer-events: auto; }
 .preview .paper { background: #fff; overflow: hidden; }
 .preview iframe { border: 0; transform-origin: 0 0; pointer-events: none; display: block; }

@@ -376,6 +376,7 @@ function showSong(id) {
 
   useSizes(song.look.zoom, song.look.chords);
   const y = scrollY;
+  const oldFit = app.querySelector('.sheet')?.style.cssText;
   const { columns: inColumns, sections } = song.look;
   const startsSection = (b) => b.type === 'section' || !!b.words?.flat().some((p) => p.piece?.label);
   const hasSections = blocks.some(startsSection);
@@ -456,12 +457,24 @@ function showSong(id) {
       if (later) redrawAfterClick(draw); else draw();
     },
   });
-  fitToScreen();
+  // Behind the print panel, the page keeps its old size until the panel closes.
+  if (printPanel.open) app.querySelector('.sheet').style.cssText = oldFit; else fitToScreen();
   scrollTo(0, y);
 }
 
 // With Columns on: the largest text, up to the normal size, that shows the whole song without scrolling.
 const SMALLEST = 13, NARROWEST = 270; // px: text size, column width
+// The largest value from `min` to `max` that is ok, or 0. If a value is ok, all smaller ones must be too:
+// then a few tries find it. Each try is a full layout of the song, so trying every value is slow.
+function largestOk(min, max, step, ok) {
+  let low = -1, high = Math.floor((max - min) / step + 1e-6) + 1;
+  while (high - low > 1) {
+    const middle = (low + high) >> 1;
+    if (ok(min + middle * step)) low = middle; else high = middle;
+  }
+  return low < 0 ? 0 : min + low * step;
+}
+
 function fitToScreen() {
   const sheet = app.querySelector('.columns .sheet');
   if (!sheet || innerWidth < 700) return;
@@ -480,8 +493,9 @@ function fitToScreen() {
   const counts = Array.from({ length: most }, (_, i) => i + 1);
   // A very long song fits at no size. One quick look at the smallest text saves over 100 slow ones.
   if (counts.some((count) => fits(SMALLEST, count))) {
-    for (let size = chosen; size >= SMALLEST; size -= 0.5) {
-      if (!counts.some((count) => fits(size, count))) continue;
+    const size = largestOk(chosen - Math.floor((chosen - SMALLEST) * 2) / 2, chosen, 0.5, (px) => counts.some((count) => fits(px, count)));
+    if (size) {
+      counts.some((count) => fits(size, count)); // the last try can be a different size
       // A− and A+ start from the size that fits. Larger text may need to scroll.
       style.removeProperty('--chords');
       if ((zoom !== 1 || chordZoom !== 1) && !counts.some((count) => fits(size * zoom, count))) style.setProperty('--room', '40vh');
@@ -548,6 +562,9 @@ const printOptions = () => ({ ...current.look().print });
 const pageSize = ({ landscape }) =>
   (landscape ? { width: A4.long, height: A4.short } : { width: A4.short, height: A4.long });
 
+// The automatic size for each drawn song and each set of options, so the same question is measured once.
+const measured = new WeakMap();
+
 // Finds the largest text that puts the song on one page. Returns { size, columns, onePage }.
 function fitToPage() {
   if (!current) return null;
@@ -578,10 +595,8 @@ function fitToPage() {
     if (!fits(TEXT.min, columns)) return 0;
     fits(TEXT.wrap, columns);
     const before = heights(TEXT.wrap);
-    for (let size = TEXT.max; size >= TEXT.min; size -= 0.25) {
-      if (fits(size, columns) && (size <= TEXT.wrap || heights(size).every((h, i) => h < before[i] * 1.2))) return size;
-    }
-    return 0;
+    return largestOk(TEXT.min, TEXT.max, 0.25, (size) =>
+      fits(size, columns) && (size <= TEXT.wrap || heights(size).every((h, i) => h < before[i] * 1.2)));
   };
   root.setProperty('--spread', '0em');
   const best = (font) => {
@@ -592,8 +607,13 @@ function fitToPage() {
     return { font, columns, size: sizes[columns] };
   };
   // When one wide line stops the text from growing, narrow letters let the whole song grow.
-  const normal = best('inherit'), narrow = best('var(--narrow)');
-  const auto = narrow.size >= normal.size * 1.1 && narrow.size ? narrow : normal;
+  const findAuto = () => {
+    const normal = best('inherit'), narrow = best('var(--narrow)');
+    return narrow.size >= normal.size * 1.1 && narrow.size ? narrow : normal;
+  };
+  if (!measured.has(page)) measured.set(page, {});
+  const known = measured.get(page);
+  const auto = known[[options.landscape, options.columns, options.chordSize, options.wholeSections]] ??= findAuto();
   root.setProperty('--words', auto.font);
   let columns = !options.onePage && options.columns === 'auto' ? 1 : auto.columns;
   let size = options.onePage ? auto.size || TEXT.normal : TEXT.wrap;
@@ -611,9 +631,8 @@ function fitToPage() {
   root.setProperty('--columns', columns);
   // Space still left at the bottom goes between the lines.
   if (onePage) {
-    let spread = MAX_SPREAD;
-    do root.setProperty('--spread', `${spread}em`); while (!fits(size, columns) && (spread = Math.max(0, spread - 0.02)) > 0);
-    if (spread === 0) root.setProperty('--spread', '0em');
+    const spread = largestOk(0.01, MAX_SPREAD, 0.02, (em) => { root.setProperty('--spread', `${em}em`); return fits(size, columns); });
+    root.setProperty('--spread', `${spread}em`);
   }
 
   document.body.style.width = '';
@@ -663,10 +682,14 @@ function openPrint() {
     if (JSON.stringify(options) !== JSON.stringify(current.look().print)) current.saveLook({ print: { ...options } });
     fit = fitToPage();
     if (fit) points.textContent = `${fit.size} pt`;
-    if (!fit || !main.contentDocument?.body?.firstElementChild || !strip.contentDocument?.body?.firstElementChild) return;
+    if (!fit || !main.contentDocument?.body?.firstElementChild || !strip.contentDocument?.body) return;
     const size = pageSize(options);
     const pages = layOut(main, size, fit.onePage);
-    layOut(strip, size, fit.onePage);
+    if (pages > 1) { // one page shows no strip
+      const body = strip.contentDocument.body;
+      if (!body.firstElementChild) body.append(app.firstElementChild.cloneNode(true));
+      layOut(strip, size, fit.onePage);
+    }
     page = Math.min(page, pages - 1);
 
     gallery.hidden = pages === 1;
@@ -691,8 +714,26 @@ function openPrint() {
     result.textContent = pages === 1 ? 'Fits one page.'
       : `${pages} pages.${options.onePage ? ' Too long for one page at a readable size.' : ''}`;
   };
+  // The browser draws the pressed button first, then does the work. The loader is in CSS: it shows
+  // only if the work is slow, and it moves while the work runs.
+  let jobs = [];
+  const runJobs = () => {
+    const now = jobs;
+    jobs = [];
+    now.forEach((job) => job());
+    stage.classList.remove('busy');
+  };
+  finishPrintJobs = runJobs;
+  const soon = (job) => {
+    if (jobs.includes(job)) return;
+    jobs.push(job);
+    if (jobs.length > 1) return;
+    stage.classList.add('busy');
+    requestAnimationFrame(() => setTimeout(runJobs));
+  };
   const copySong = () => {
-    for (const frame of [main, strip]) frame.contentDocument.body.replaceChildren(app.firstElementChild.cloneNode(true));
+    main.contentDocument.body.replaceChildren(app.firstElementChild.cloneNode(true));
+    strip.contentDocument.body.replaceChildren(); // update() fills it
     const nodes = (from) => from.querySelectorAll('.line, .text, .section, .tab, .gap, .lyric');
     const copies = nodes(main.contentDocument.body);
     nodes(app.firstElementChild).forEach((node, i) => { copies[i].row = node.row; copies[i].col = node.col; });
@@ -751,14 +792,14 @@ function openPrint() {
   };
   Promise.all([main, strip].map((frame) => new Promise((done) => { frame.onload = done; })))
     .then(() => { if (current && printPanel.contains(main)) { listen(); copySong(); } });
-  const look = (change) => { current.setLook(change); copySong(); };
+  const look = (change) => soon(() => { current.setLook(change); copySong(); });
 
   const choice = (legend, name, values) => el('fieldset', {}, el('legend', {}, legend),
     ...values.map(([value, text]) => el('label', { className: 'check' },
       el('input', { type: 'radio', name, checked: options[name] === value, onchange: () => {
         options[name] = value;
         if (name === 'onePage') options.textSize = null; // back to the automatic size
-        update();
+        soon(update);
       } }), text)));
 
   const check = (text, checked, change) => el('label', { className: 'check' },
@@ -780,13 +821,13 @@ function openPrint() {
     }
   };
   const step = (text, label, onclick) => el('button', { className: 'step', 'aria-label': label, onclick }, text);
-  const chordStep = (change) => () => { setChordSize(options.chordSize + change); update(); };
+  const chordStep = (change) => () => { setChordSize(options.chordSize + change); soon(update); };
 
   // The same key as on the song page.
   const keyNow = el('output', { className: 'percent' });
   const showKey = () => { keyNow.textContent = app.querySelector('.now')?.innerText.replace(/\s+/g, ' ') ?? ''; };
   showKey();
-  const keyStep = (n) => () => { current.step(n); showKey(); copySong(); };
+  const keyStep = (n) => () => soon(() => { current.step(n); showKey(); copySong(); });
 
   printPanel.replaceChildren(
     el('div', { className: 'preview' }, stage, gallery, el('div', { className: 'paper-edit' }, editNote, undoButton, resetButton)),
@@ -799,13 +840,13 @@ function openPrint() {
       choice('Columns', 'columns', [['auto', 'Auto'], [1, '1'], [2, '2']]),
       el('fieldset', {}, el('legend', {}, 'Text size'),
         el('div', { className: 'check' },
-          step('−', 'Smaller print', () => setTextSize(Math.ceil(fit.size) - 1)), points,
-          step('+', 'Larger print', () => setTextSize(Math.floor(fit.size) + 1)))),
+          step('−', 'Smaller print', () => soon(() => setTextSize(Math.ceil(fit.size) - 1))), points,
+          step('+', 'Larger print', () => soon(() => setTextSize(Math.floor(fit.size) + 1))))),
       app.querySelector('.chord') && el('fieldset', {}, el('legend', {}, 'Chord size'),
         el('div', { className: 'check' }, step('−', 'Smaller chords', chordStep(-0.1)), percent, step('+', 'Larger chords', chordStep(0.1)))),
       el('fieldset', {}, el('legend', {}, 'Sections'),
         app.querySelector('.section, .label') && check('Show names', current.look().sections, (on) => look({ sections: on })),
-        check('Keep whole', options.wholeSections, (on) => { options.wholeSections = on; update(); })),
+        check('Keep whole', options.wholeSections, (on) => { options.wholeSections = on; soon(update); })),
       result,
       el('div', { className: 'actions' },
         el('button', { onclick: () => printPanel.close() }, 'Cancel'),
@@ -815,17 +856,21 @@ function openPrint() {
   onresize = () => { if (printPanel.open && !paperView?.document.querySelector('.line-edit')) update(); };
 }
 
+let finishPrintJobs = () => {}; // does the work of the last button press now
 let printing = false; // the panel closes before the printer reads the page
 function printNow() {
+  finishPrintJobs();
   finishTyping();
   printing = true;
   printPanel.close();
   print();
 }
 printPanel.addEventListener('close', () => {
+  finishPrintJobs();
   paperView = null;
   if (!printing) showPaper(false);
   printing = false;
+  fitToScreen(); // the key can be different now
 });
 
 // ---------- Edit ----------
