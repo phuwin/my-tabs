@@ -89,6 +89,16 @@ const scroller = () => (getComputedStyle(document.documentElement).overflowY ===
 // Text size. Each song keeps its own. The song list and the edit page share one. Paper: see fitToPage.
 let zoom = 1, chordZoom = 1;
 let menuOpen = false; // on a phone. A wide screen keeps its choice in NO_BAR
+const usedInMenu = new Set(); // the groups with a button that worked at some time while the menu was open
+
+// The menu on a phone leaves out the buttons that do nothing now. A button that stops working while the menu is open stays, so the rows do not jump.
+function hideUnused() {
+  for (const names of [['undo', 'redo'], ['save-key']]) { // Undo and Redo come and go together
+    const group = names.map((name) => app.querySelector(`.side [data-focus=${name}]`)).filter(Boolean);
+    if (group.some((b) => !b.disabled)) usedInMenu.add(names[0]);
+    for (const b of group) b.classList.toggle('unused', !usedInMenu.has(names[0]));
+  }
+}
 let sizing = 'both'; // what − and + change on the song page: both, text or chords
 const limit = (value, min) => Math.min(2.5, Math.max(min, Math.round((value || 1) * 100) / 100));
 function useSizes(text, chords = text) {
@@ -140,6 +150,7 @@ const SUN = '<circle cx="12" cy="12" r="4.5"/><path d="M12 1.5v3M12 19.5v3M1.5 1
 const SAVE = '<path d="M12 3v11M7 9.5l5 5 5-5M3.5 16v4.5h17V16" fill="none"/>';
 const OPEN = '<path d="M12 15V4M7 8.5l5-5 5 5M3.5 16v4.5h17V16" fill="none"/>';
 const REMOVE = '<path d="M4 6.5h16M9 6.5V4h6v2.5M6 6.5L7 20h10l1-13.5M10.2 10.5v5.5M13.8 10.5v5.5" fill="none"/>';
+const UNDO = '<path d="M8.5 4.5L4 9l4.5 4.5M4.5 9H14a5.5 5.5 0 0 1 0 11H9" fill="none"/>', REDO = '<path d="M15.5 4.5L20 9l-4.5 4.5M19.5 9H10a5.5 5.5 0 0 0 0 11h5" fill="none"/>';
 const LEFT = '<path d="M15 5l-7 7 7 7" fill="none"/>', RIGHT = '<path d="M9 5l7 7-7 7" fill="none"/>';
 const PLAY = '<path d="M8 5v14l11-7z"/>', PAUSE = '<path d="M8.5 6v12M15.5 6v12" stroke-width="4"/>';
 const meter = (needle) => `<path d="M2.5 17.5a9.5 9.5 0 0 1 19 0M12 17.5l${needle}" fill="none"/><circle cx="12" cy="17.5" r=".8"/>`;
@@ -769,6 +780,7 @@ function showSong(id) {
   const names = (short, long) => [el('span', { className: 'as-sidebar' }, short), el('span', { className: 'as-menu' }, long)];
   const setMenu = (open) => {
     menuOpen = open;
+    if (open) { usedInMenu.clear(); hideUnused(); }
     app.firstElementChild.classList.toggle('menu', open);
   };
   // These float over the song while the controls are hidden.
@@ -867,8 +879,8 @@ function showSong(id) {
       sizeControl(),
       hasSections && button('sections', { 'aria-pressed': sections, onclick: () => setLook({ sections: !sections }) }, ...names('Sections', 'Show section title')),
       el('div', { className: 'joined' },
-        button('undo', { onclick: undo, disabled: !undos.length }, ...names('Undo', 'Undo changes')),
-        button('redo', { onclick: redo, disabled: !redos.length }, ...names('Redo', 'Redo changes'))),
+        setIcon(button('undo', { className: 'icon', onclick: undo, disabled: !undos.length }, ...names('Undo', 'Undo changes')), UNDO, 'Undo changes'),
+        setIcon(button('redo', { className: 'icon', onclick: redo, disabled: !redos.length }, ...names('Redo', 'Redo changes')), REDO, 'Redo changes')),
       el('div', { className: 'joined' },
         button('print', { onclick: openPrint }, 'Print'),
         button('edit', { onclick: () => go(`/edit/${id}`) }, ...names('Edit', 'Edit raw texts'))),
@@ -877,6 +889,7 @@ function showSong(id) {
         el('div', { className: 'auto-scroll' }, el('label', { className: 'speed' }, 'Speed ', sideLevel, speed), play),
         button('columns', { className: 'wide-only', 'aria-pressed': inColumns, onclick: () => { stopScroll(); setLook({ columns: !inColumns }); } }, 'Columns'))),
     corner));
+  if (menuOpen) hideUnused();
   const editor = {
     rows, el,
     toShown: (chord) => transpose(chord, shift, key),

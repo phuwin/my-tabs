@@ -70,7 +70,7 @@ Click a line on the song page. The line opens as two rows of text. The top row h
 - To save the line, press Enter in the chord row or click a different place.
 - To cancel the change, press Escape.
 
-Press **Undo** to go back to the text before your last line change. Press **Redo** to get the change back. On a Mac, Command+Z and Command+Shift+Z do the same. On Windows, use Control+Z and Control+Y. A new line change clears **Redo**. The app also clears **Undo** and **Redo** when you leave the song.
+Press **Undo** to go back to the text before your last line change. Press **Redo** to get the change back. On a Mac, Command+Z and Command+Shift+Z do the same. On Windows, use Control+Z and Control+Y. A new line change clears **Redo**. The app also clears **Undo** and **Redo** when you leave the song. On a phone, the menu shows these buttons only when you can use one of them.
 
 The **Edit** button opens the title, the artist, the original key and the full text. On a phone, the name of this button is **Edit raw texts**.
 

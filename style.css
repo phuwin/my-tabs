@@ -23,12 +23,14 @@
   --block: #e2b431; /* the controls of a song. Too close to the ground to show an edge alone, so each has an outline */
   --block-hover: #d3a320;
   --round: 8px; /* one curve for buttons, boxes and fields */
+  --line: 2px; /* all borders, and the lines between joined buttons */
   --edge: max(clamp(18px, 3vw, 40px), env(safe-area-inset-left));
   --bar: calc(172px + env(safe-area-inset-right));
   --slide: transform .3s cubic-bezier(.2, .8, .2, 1), visibility .3s; /* the controls come from the right edge */
   --side: var(--bar); /* 0 while the controls are hidden */
   color-scheme: light;
 }
+@media (min-resolution: 1.5dppx) { :root { --line: 1.5px; } } /* other screens would draw 1.5px as 1px */
 /* Dark mode: the same two colors, swapped */
 :root[data-dark] {
   --ground: #000;
@@ -51,7 +53,7 @@ h1, h2, p { margin: 0; }
 button, select, input, textarea { font: inherit; color: inherit; }
 button, .file, .check, legend { -webkit-user-select: none; user-select: none; }
 button, .file {
-  min-height: 44px; padding: 8px 16px; border: 2px solid var(--ink); border-radius: var(--round);
+  min-height: 44px; padding: 8px 16px; border: var(--line) solid var(--ink); border-radius: var(--round);
   background: none; cursor: pointer; touch-action: manipulation; font-weight: 600;
 }
 @media (hover: hover) { button:not(.main, [aria-pressed=true], .page-buttons *):hover, .file:hover { background: var(--field); }
@@ -68,6 +70,7 @@ button.icon, .file.icon { display: inline-flex; align-items: center; justify-con
 .file input { position: absolute; opacity: 0; width: 1px; height: 1px; }
 .file { display: inline-flex; align-items: center; position: relative; overflow: hidden; } /* Safari draws the hidden file field wider than its 1px */
 button:disabled { opacity: .4; cursor: default; }
+.side, .more { --off: color-mix(in srgb, var(--ink) 38%, transparent); } /* the name of a disabled button. Its lines stay, because the next button shares them */
 
 /* The controls of the song list */
 .more { color: inherit; } /* a popover has its own color */
@@ -84,9 +87,9 @@ button:disabled { opacity: .4; cursor: default; }
   .home-bar { flex-wrap: nowrap; justify-content: flex-end; padding: 10px calc(10px + env(safe-area-inset-right)) 10px var(--edge); }
   .home-bar .search { flex: 1; min-width: 0; padding: 0; }
   .home-bar .theme { order: 1; flex: none; width: 48px; height: 48px; padding: 0; }
-  .quick, .dots, .more { position: fixed; z-index: 1; box-shadow: 0 0 0 5px var(--ground); border: 2px solid var(--ink); border-radius: var(--round); }
+  .quick, .dots, .more { position: fixed; z-index: 1; box-shadow: 0 0 0 5px var(--ground); border: var(--line) solid var(--ink); border-radius: var(--round); }
   .quick, .dots { bottom: calc(10px + env(safe-area-inset-bottom)); height: 52px; }
-  .quick, .more { gap: 2px; background: var(--ink); overflow: hidden; }
+  .quick, .more { gap: var(--line); background: var(--ink); overflow: hidden; }
   .quick { display: flex; right: calc(70px + env(safe-area-inset-right)); }
   .quick button { border: 0; border-radius: 0; font-weight: 800; }
   .quick button:not(.main), .dots { background: var(--block); }
@@ -99,7 +102,7 @@ button:disabled { opacity: .4; cursor: default; }
   @starting-style { .more:popover-open { transform: translateX(calc(100% + 20px)); } }
   .home-bar .more .joined { display: contents; }
   .home-bar .more :is(button, .file) { min-height: 52px; padding: 0 16px; border: 0; border-radius: 0; background: var(--block); font-size: 18px; font-weight: 800; text-align: left; }
-  .home-bar .more button:disabled { opacity: 1; color: var(--soft); }
+  .home-bar .more button:disabled { opacity: 1; color: var(--off); }
   .home-bar .more .icon { flex-direction: row-reverse; justify-content: space-between; }
 }
 
@@ -126,7 +129,7 @@ button:disabled { opacity: .4; cursor: default; }
 /* Search */
 .search { padding: 0 var(--edge) 10px; }
 .search input {
-  display: block; width: 100%; min-height: 48px; padding: 8px 12px; color: var(--ink); background: var(--field); border: 2px solid var(--ink); border-radius: var(--round);
+  display: block; width: 100%; min-height: 48px; padding: 8px 12px; color: var(--ink); background: var(--field); border: var(--line) solid var(--ink); border-radius: var(--round);
   font-size: 20px; -webkit-appearance: none; appearance: none;
 }
 .search input::placeholder { color: var(--soft); opacity: 1; }
@@ -146,7 +149,7 @@ mark { color: var(--ground); background: var(--ink); border-radius: 3px; -webkit
 /* A set list */
 .set-name { padding: 0 var(--edge) 10px; }
 .set-name input {
-  width: 100%; padding: 8px 12px; color: var(--ink); background: var(--field); border: 2px solid var(--ink); border-radius: var(--round);
+  width: 100%; padding: 8px 12px; color: var(--ink); background: var(--field); border: var(--line) solid var(--ink); border-radius: var(--round);
   font: 1000 clamp(26px, 4vw, 44px)/1.2 var(--font);
 }
 .set-name input::placeholder { color: var(--soft); opacity: .7; }
@@ -230,20 +233,19 @@ mark { color: var(--ground); background: var(--ink); border-radius: 3px; -webkit
 .side > * { flex: none; }
 .side button { font-weight: 800; padding: 6px; }
 :is(.side, .corner) button:not(.main) { background: var(--block); }
-.side button:disabled { opacity: 1; color: var(--soft); border-color: var(--soft); border-style: dashed; }
+.side button:disabled { opacity: 1; color: var(--off); }
 .now { display: flex; align-items: baseline; justify-content: center; gap: 8px; font: 1000 44px/1 var(--font); padding: 10px 0 6px; background: var(--block); }
-.key { border-radius: var(--round); overflow: hidden; background: var(--ink); border: 2px solid var(--ink); } /* the key above its − and +, as a chord above its word */
-.key .joined { border: 0; border-radius: 0; padding-top: 2px; }
+.key { border-radius: var(--round); overflow: hidden; background: var(--ink); border: var(--line) solid var(--ink); } /* the key above its − and +, as a chord above its word */
+.key .joined { border: 0; border-radius: 0; padding-top: var(--line); }
 .now small { font-size: 20px; font-weight: 600; }
 /* The place in the set list, between Previous and Next */
-.set-place { display: grid; grid-template-columns: 1fr auto 1fr; gap: 2px; background: var(--ink); border: 2px solid var(--ink); border-radius: var(--round); overflow: hidden; }
+.set-place { display: grid; grid-template-columns: 1fr auto 1fr; gap: var(--line); background: var(--ink); border: var(--line) solid var(--ink); border-radius: var(--round); overflow: hidden; }
 .set-place button { display: grid; place-items: center; min-width: 0; min-height: 40px; padding: 0; border: 0; border-radius: 0; }
 .set-place button:focus-visible { outline-offset: -3px; }
-.set-place button:disabled svg { opacity: .35; }
 .side [data-focus=save-key] { font-size: 15px; padding: 6px 2px; }
 .set-place span { display: grid; place-items: center; padding: 0 8px; background: var(--block); font-size: 16px; font-weight: 800; white-space: nowrap; }
 /* Joined buttons share one line. The line is the ground of the box, seen through a 2px gap. */
-.joined { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; background: var(--ink); border: 2px solid var(--ink); border-radius: var(--round); overflow: hidden; }
+.joined { display: grid; grid-template-columns: 1fr 1fr; gap: var(--line); background: var(--ink); border: var(--line) solid var(--ink); border-radius: var(--round); overflow: hidden; }
 .joined button, .joined .file { border: 0; border-radius: 0; background: var(--ground); min-width: 0; }
 .joined button, .joined .file { min-height: 40px; } /* 44px with the border, the same as one button */
 .side .joined button, .side .sizes button { min-height: 40px; }
@@ -263,7 +265,7 @@ mark { color: var(--ground); background: var(--ink); border-radius: 3px; -webkit
 .corner .play svg { width: 20px; height: 20px; }
 .corner .play small { font-size: 14px; line-height: 1; }
 @media screen and (min-width: 700px) {
-  .as-menu { display: none; }
+  .as-menu, .side :is([data-focus=undo], [data-focus=redo]) svg { display: none; }
   :root:has(#app .no-bar) { --side: 0px; }
   .no-bar .side { transform: translateX(100%); visibility: hidden; }
   .corner .theme, .columns .corner :is(.joined, .open-bar) { display: none; }
@@ -275,7 +277,7 @@ mark { color: var(--ground); background: var(--ink); border-radius: 3px; -webkit
 .key .joined button { font-size: 26px; line-height: 1; }
 .side button[aria-pressed=true]:not(.main) { background: var(--ink); color: var(--ground); }
 /* The chord sits above its word, as in the song. Black parts are the ones that − and + change. */
-.sizes { display: grid; grid-template-columns: 1fr 1fr; gap: 0 2px; background: var(--ink); border: 2px solid var(--ink); border-radius: var(--round); overflow: hidden; }
+.sizes { display: grid; grid-template-columns: 1fr 1fr; gap: 0 var(--line); background: var(--ink); border: var(--line) solid var(--ink); border-radius: var(--round); overflow: hidden; }
 .sizes button { border: 0; border-radius: 0; min-width: 0; font-size: 26px; line-height: 1; }
 .sizes button:focus-visible { outline-offset: -3px; }
 .side .sizes .part-size { min-height: 0; }
@@ -298,7 +300,7 @@ mark { color: var(--ground); background: var(--ink); border-radius: 3px; -webkit
 .speed input { display: block; width: 100%; height: 32px; margin: 0; accent-color: var(--ink); }
 .notes {
   position: fixed; left: 0; right: var(--side); bottom: 0; width: auto; padding: 12px var(--edge); resize: none; height: 116px;
-  color: var(--ink); background: var(--field); border: 0; border-top: 4px solid var(--ink); border-radius: 0; font-size: 19px;
+  color: var(--ink); background: var(--field); border: 0; border-top: calc(2 * var(--line)) solid var(--ink); border-radius: 0; font-size: 19px;
 }
 @media screen and (min-width: 700px) { /* the song scrolls, not the window. The preview has no #app */
   html:has(#app .side) { overflow: hidden; }
@@ -317,7 +319,7 @@ mark { color: var(--ground); background: var(--ink); border-radius: 3px; -webkit
   .side {
     visibility: hidden; transform: translateX(calc(100% + 20px));
     inset: auto calc(10px + env(safe-area-inset-right)) calc(70px + env(safe-area-inset-bottom)) auto;
-    width: min(270px, 100vw - 20px); max-height: calc(100dvh - 140px); padding: 0; gap: 2px; background: var(--ink); border: 2px solid var(--ink); border-radius: var(--round); box-shadow: 0 0 0 5px var(--ground);
+    width: min(270px, 100vw - 20px); max-height: calc(100dvh - 140px); padding: 0; gap: var(--line); background: var(--ink); border: var(--line) solid var(--ink); border-radius: var(--round); box-shadow: 0 0 0 5px var(--ground);
   }
   .menu .side { visibility: visible; transform: none; }
   .menu .corner .joined { visibility: hidden; transform: translateX(calc(100% + 80px)); }
@@ -329,12 +331,13 @@ mark { color: var(--ground); background: var(--ink); border-radius: 3px; -webkit
   .side [data-focus=sections][aria-pressed=true]::after { content: '✓'; float: right; }
   .side button[data-focus=sections][aria-pressed=true]:not(.main) { color: var(--ink); background: var(--block); }
   .side .joined :is([data-focus=undo], [data-focus=redo]) { min-height: 52px; }
-  .side :is([data-focus=undo], [data-focus=redo], [data-focus=save-key]):disabled { opacity: 1; color: var(--soft); }
+  .side :is([data-focus=undo], [data-focus=redo]) { flex-direction: row-reverse; justify-content: space-between; } /* the icon is on the right, as in the menu of the song list */
+  .side .unused { display: none; } /* see hideUnused in app.js */
   .side .joined [data-focus=edit] { order: -1; min-height: 52px; }
   .set-place { order: -2; border: 0; border-radius: 0; grid-template-columns: 1fr 1.4fr 1fr; }
   .set-place button { min-height: 52px; }
   .side [data-focus=save-key] { order: 1; } /* above the key */
-  .key { order: 2; display: grid; border: 0; border-radius: 0; grid-template-columns: 1fr 1.4fr 1fr; gap: 2px; }
+  .key { order: 2; display: grid; border: 0; border-radius: 0; grid-template-columns: 1fr 1.4fr 1fr; gap: var(--line); }
   .key .joined { display: contents; }
   .key .joined button { min-height: 56px; }
   .key [data-focus=down] { order: -1; }
@@ -347,7 +350,7 @@ mark { color: var(--ground); background: var(--ink); border-radius: 3px; -webkit
   .head { padding-right: 64px; } /* room for that button. print.css takes it away */
   #app > .song { display: flex; flex-direction: column; } /* not in the print preview, which starts as a narrow frame */
   .head { order: -2; }
-  .notes { order: -1; position: static; flex: none; width: 100%; border-bottom: 4px solid var(--ink); margin-bottom: 20px; }
+  .notes { order: -1; position: static; flex: none; width: 100%; border-bottom: calc(2 * var(--line)) solid var(--ink); margin-bottom: 20px; }
   .as-sidebar, .corner .open-bar { display: none; }
 }
 @media screen and (max-width: 699px) {
@@ -357,7 +360,7 @@ mark { color: var(--ground); background: var(--ink); border-radius: 3px; -webkit
 /* Print panel */
 #print-panel {
   width: min(1100px, 94vw); height: min(820px, 92dvh); max-width: none; max-height: none; padding: 0;
-  color: var(--ink); background: var(--ground); border: 2px solid var(--ink); border-radius: var(--round);
+  color: var(--ink); background: var(--ground); border: var(--line) solid var(--ink); border-radius: var(--round);
 }
 #print-panel[open] { display: grid; grid-template-columns: 1fr 290px; }
 #print-panel::backdrop { background: rgb(0 0 0 / .6); }
@@ -408,7 +411,7 @@ mark { color: var(--ground); background: var(--ink); border-radius: 3px; -webkit
 .edit label { display: grid; gap: 4px; color: var(--soft); font-size: 16px; }
 .edit .title { flex: 1 1 280px; }
 .edit input, .edit select, .edit textarea {
-  color: var(--ink); background: var(--field); border: 2px solid var(--ink); border-radius: var(--round);
+  color: var(--ink); background: var(--field); border: var(--line) solid var(--ink); border-radius: var(--round);
   padding: 10px 12px; font-size: 18px; min-height: 48px; width: 100%;
 }
 .edit select { /* our own arrow, because the browser puts its arrow against the edge */
