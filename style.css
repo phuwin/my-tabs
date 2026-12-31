@@ -205,13 +205,14 @@ button:disabled { opacity: .4; cursor: default; }
   .menu .side { visibility: visible; transform: none; }
   .menu .corner .joined { visibility: hidden; transform: translateX(calc(100% + 80px)); }
   .side .home, .reading, .side .sizes, .side [data-focus=print] { display: none; }
-  .joined:has(> [data-focus=print]) { display: contents; }
-  .side :is([data-focus=edit], [data-focus=notes], [data-focus=sections], [data-focus=undo]) {
+  .joined:has(> :is([data-focus=print], [data-focus=undo])) { display: contents; }
+  .side :is([data-focus=edit], [data-focus=notes], [data-focus=sections], [data-focus=undo], [data-focus=redo]) {
     flex: none; min-height: 52px; padding: 0 16px; border: 0; border-radius: 0; background: var(--block); font-size: 18px; text-align: left;
   }
   .side [data-focus=sections][aria-pressed=true]::after { content: '✓'; float: right; }
   .side button[data-focus=sections][aria-pressed=true]:not(.main) { color: var(--ink); background: var(--block); }
-  .side [data-focus=undo]:disabled { opacity: 1; color: var(--soft); }
+  .side .joined :is([data-focus=undo], [data-focus=redo]) { min-height: 52px; }
+  .side :is([data-focus=undo], [data-focus=redo]):disabled { opacity: 1; color: var(--soft); }
   .side .joined [data-focus=edit] { order: -1; min-height: 52px; }
   .key { order: 2; display: grid; border: 0; border-radius: 0; grid-template-columns: 1fr 1.4fr 1fr; gap: 2px; }
   .key .joined { display: contents; }

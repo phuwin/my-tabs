@@ -219,7 +219,7 @@ function emWidth(text, weight) {
 }
 
 let sheet = null; // editing for the song on the screen
-let undos = []; // older texts of the open song
+let undos = [], redos = []; // older texts of the open song, and the texts that Undo took away
 let aimed = null; // what a press on the song points at
 
 // ---------- Paper text ----------
@@ -261,13 +261,17 @@ function finishTyping() {
   document.activeElement?.blur(); // saves a line that is still open
   redraw();
 }
-function undo() {
-  finishTyping();
-  const text = undos.pop();
-  if (text === undefined) return;
-  saveSong({ ...find(current.id), text });
+function travel(from, to) {
+  finishTyping(); // a line that is still open becomes a new change, which empties redos
+  if (!from.length) return;
+  const song = find(current.id);
+  if (!saveSong({ ...song, text: from.at(-1) })) return;
+  from.pop();
+  to.push(song.text);
   showSong(current.id);
 }
+const undo = () => travel(undos, redos);
+const redo = () => travel(redos, undos);
 
 let current = null; // { id, step(n) } while a song is open
 
@@ -477,7 +481,9 @@ function showSong(id) {
       notesButton,
       sizeControl(),
       hasSections && button('sections', { 'aria-pressed': sections, onclick: () => setLook({ sections: !sections }) }, ...names('Sections', 'Show section title')),
-      button('undo', { onclick: undo, disabled: !undos.length }, ...names('Undo', 'Undo changes')),
+      el('div', { className: 'joined' },
+        button('undo', { onclick: undo, disabled: !undos.length }, ...names('Undo', 'Undo changes')),
+        button('redo', { onclick: redo, disabled: !redos.length }, ...names('Redo', 'Redo changes'))),
       el('div', { className: 'joined' },
         button('print', { onclick: openPrint }, 'Print'),
         button('edit', { onclick: () => go(`/edit/${id}`) }, ...names('Edit', 'Edit raw texts'))),
@@ -496,6 +502,7 @@ function showSong(id) {
     ...editor, root: app.querySelector('.sheet'), say,
     onChange: (text, { later, then }) => {
       undos.push(song.text);
+      redos.length = 0;
       song.text = text;
       saveSong(song);
       const draw = () => {
@@ -816,6 +823,7 @@ function openPrint() {
       onChange: (text, { later, then }) => {
         const song = find(current.id);
         paperUndos.push(papers()[song.id]?.text ?? null);
+        paperRedos.length = 0;
         savePaper(song, text);
         const draw = () => {
           if (!printPanel.open || !printPanel.contains(main)) return;
@@ -832,14 +840,22 @@ function openPrint() {
 
   // The page in the preview takes the same edits as the song page.
   let paperSheet = null;
-  const paperUndos = [];
+  const paperUndos = [], paperRedos = [];
   const editNote = el('p', {});
   const setPaper = (text) => { savePaper(find(current.id), text); redrawPaper(); };
-  const undoPaper = () => { finishTyping(); if (paperUndos.length) setPaper(paperUndos.pop()); };
+  const travelPaper = (from, to) => {
+    finishTyping();
+    if (!from.length) return;
+    to.push(papers()[current.id]?.text ?? null);
+    setPaper(from.pop());
+  };
+  const undoPaper = () => travelPaper(paperUndos, paperRedos), redoPaper = () => travelPaper(paperRedos, paperUndos);
   const undoButton = el('button', { onclick: undoPaper }, 'Undo');
+  const redoButton = el('button', { onclick: redoPaper }, 'Redo');
   const resetButton = el('button', { onclick: () => {
     finishTyping();
     paperUndos.push(papers()[current.id]?.text ?? null);
+    paperRedos.length = 0;
     setPaper(null);
   } }, 'Reset');
   const showEdits = () => {
@@ -848,6 +864,7 @@ function openPrint() {
       : edits.from === find(current.id).text ? 'This page has its own text. The song stays the same.'
         : 'The song changed after you edited this page. Reset shows the new song.';
     undoButton.disabled = !paperUndos.length;
+    redoButton.disabled = !paperRedos.length;
     resetButton.disabled = !edits;
   };
   const listen = () => {
@@ -860,6 +877,7 @@ function openPrint() {
       else if (!(e.metaKey || e.ctrlKey)) return;
       else if (e.key.toLowerCase() === 'p') printNow();
       else if (e.key.toLowerCase() === 'z' && !e.shiftKey && !e.target.closest('input')) undoPaper();
+      else if (isRedo(e) && !e.target.closest('input')) redoPaper();
       else return;
       e.preventDefault();
     });
@@ -904,7 +922,7 @@ function openPrint() {
   const keyStep = (n) => () => soon(() => { current.step(n); showKey(); copySong(); });
 
   printPanel.replaceChildren(
-    el('div', { className: 'preview' }, stage, gallery, el('div', { className: 'paper-edit' }, editNote, undoButton, resetButton)),
+    el('div', { className: 'preview' }, stage, gallery, el('div', { className: 'paper-edit' }, editNote, undoButton, redoButton, resetButton)),
     el('div', { className: 'options' },
       el('h2', {}, 'Print'),
       app.querySelector('.now') && el('fieldset', {}, el('legend', {}, 'Key'),
@@ -1035,6 +1053,7 @@ function route() {
   sizing = 'both';
   menuOpen = false;
   undos = [];
+  redos = [];
   useSizes(+localStorage.getItem(ZOOM));
   const [, page, id] = location.hash.split('/');
   if (page === 'song') showSong(id);
@@ -1044,6 +1063,9 @@ function route() {
   if (current) keepAwake();
   else wakeLock?.release();
 }
+
+// Command+Shift+Z, or Control+Y on Windows. Command+Y stays with the browser.
+const isRedo = (e) => ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 'z') || (e.ctrlKey && !e.shiftKey && e.key.toLowerCase() === 'y');
 
 addEventListener('hashchange', route);
 addEventListener('beforeunload', (e) => { if (unsavedEdit()) e.preventDefault(); });
@@ -1072,6 +1094,9 @@ addEventListener('keydown', (e) => {
   } else if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === 'z' && !e.target.closest('input[aria-label]')) {
     e.preventDefault();
     undo();
+  } else if (isRedo(e) && !e.target.closest('input[aria-label]')) {
+    e.preventDefault();
+    redo();
   } else if ((e.metaKey || e.ctrlKey) && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
     e.preventDefault();
     current.step(e.key === 'ArrowUp' ? 1 : -1);

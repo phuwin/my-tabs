@@ -58,6 +58,8 @@ Click a line on the song page. The line opens as two rows of text. The top row h
 - To save the line, press Enter in the chord row or click a different place.
 - To cancel the change, press Escape.
 
+Press **Undo** to go back to the text before your last line change. Press **Redo** to get the change back. On a Mac, Command+Z and Command+Shift+Z do the same. On Windows, use Control+Z and Control+Y. A new line change clears **Redo**. The app also clears **Undo** and **Redo** when you leave the song.
+
 The **Edit** button opens the title, the artist, the original key and the full text. On a phone, the name of this button is **Edit raw texts**.
 
 ![A line that is open for a change. The caret is before a chord.](screenshots/edit.png)
@@ -66,7 +68,7 @@ The **Edit** button opens the title, the artist, the original key and the full t
 
 Press **Print**, or press Command+P on a Mac. The app finds the largest text that puts the song on one A4 page.
 
-You can change the key, the direction, the columns, the text size and the chord size. You can also click the page and edit it. These changes are only for the paper. They do not change the song.
+You can change the key, the direction, the columns, the text size and the chord size. You can also click the page and edit it. These changes are only for the paper. They do not change the song. The preview has its own **Undo** and **Redo** buttons for the text on the page.
 
 ![The print preview, with the print options on the right.](screenshots/print.png)
 
