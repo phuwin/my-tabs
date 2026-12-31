@@ -4,9 +4,11 @@ My Tab is a chord book for one musician. It keeps your songs with the chords abo
 
 My Tab is a web app. It has no account, no server database and no dependencies.
 
+Open the app at <https://phuwin.github.io/my-tabs/>. You can install it from the browser on a computer, a tablet or a phone. Your songs stay in your browser.
+
 ![The song page. The chords are above the words, and the controls are on the right.](screenshots/play.png)
 
-## Start the app
+## Start the app on your computer
 
 You need Python 3 and a web browser.
 
@@ -56,7 +58,7 @@ Click a line on the song page. The line opens as two rows of text. The top row h
 - To save the line, press Enter in the chord row or click a different place.
 - To cancel the change, press Escape.
 
-The **Edit** button opens the title, the artist, the original key and the full text.
+The **Edit** button opens the title, the artist, the original key and the full text. On a phone, the name of this button is **Edit raw texts**.
 
 ![A line that is open for a change. The caret is before a chord.](screenshots/edit.png)
 
@@ -71,9 +73,12 @@ You can change the key, the direction, the columns, the text size and the chord 
 ## Play a song
 
 - **Columns** shows the full song on a wide screen, if the song is not too long.
-- **Scroll** moves the page at the speed that you set.
-- The moon button sets the dark mode.
-- On a phone, the arrow button hides the controls.
+- **Scroll** moves the page at the speed that you set. The speed is a number from 1 to 20.
+- On a phone, the play button starts and stops the scroll. The two speedometer buttons make it slower or faster.
+- The app uses the light mode or the dark mode of your system. The moon button or the sun button changes the mode.
+- On a phone or a tablet, move two fingers apart to make the text and the chords larger. Move them together to make them smaller.
+- The sidebar button shows or hides the controls. Command+B on a Mac does the same. On a phone, a button with three dots opens them as a menu.
+- A phone does not show **Print** or **Back**. To go back to the song list, use the back gesture of the phone.
 
 <img src="screenshots/phone-dark.png" alt="The song page on a phone in dark mode." width="300">
 

@@ -1,10 +1,11 @@
 {
   "name": "My Tab",
   "short_name": "My Tab",
+  "description": "A chord book for one musician. Keep songs with the chords above the words, change the key, and print a song on one page.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#ffd400",
-  "theme_color": "#ffd400",
+  "background_color": "#f3cf4b",
+  "theme_color": "#f3cf4b",
   "icons": [{ "src": "icon.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }]
 }

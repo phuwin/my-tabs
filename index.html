@@ -4,15 +4,21 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>My Tab</title>
-<meta name="theme-color" content="#ffd400">
+<meta name="description" content="A chord book for one musician. Keep songs with the chords above the words, change the key, and print a song on one page.">
+<meta name="theme-color" content="#f3cf4b">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="My Tab">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <script>
-if (localStorage.getItem('my-tab-dark')) {
-  document.documentElement.dataset.dark = '';
-  document.querySelector('meta[name=theme-color]').content = '#000000';
+// Before the first paint, so a dark room gets no yellow flash. '1' is dark, '0' is light. Anything else follows the system.
+const systemDark = matchMedia('(prefers-color-scheme: dark)');
+function applyTheme() {
+  const saved = localStorage.getItem('my-tab-dark');
+  const dark = saved === '1' || (saved !== '0' && systemDark.matches);
+  document.documentElement.toggleAttribute('data-dark', dark);
+  document.querySelector('meta[name=theme-color]').content = dark ? '#000000' : '#f3cf4b';
 }
+applyTheme();
 </script>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.png">

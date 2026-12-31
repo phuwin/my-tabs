@@ -8,7 +8,7 @@ const app = document.getElementById('app');
 const statusBox = document.getElementById('status');
 
 // ponytail: localStorage holds about 5 MB, over a thousand songs. Move to IndexedDB if that fills up.
-const SONGS = 'my-tab-songs', DIRTY = 'my-tab-dirty', ZOOM = 'my-tab-zoom', NOTES = 'my-tab-notes-open', DARK = 'my-tab-dark', NO_BAR = 'my-tab-no-bar', PAPER = 'my-tab-paper';
+const SONGS = 'my-tab-songs', DIRTY = 'my-tab-dirty', ZOOM = 'my-tab-zoom', NOTES = 'my-tab-notes-open', DARK = 'my-tab-dark', NO_BAR = 'my-tab-hide-controls', PAPER = 'my-tab-paper';
 let songs = load();
 
 function load() {
@@ -59,10 +59,14 @@ function say(text) {
   statusTimer = setTimeout(() => { statusBox.textContent = ''; }, 4000);
 }
 
+// On a wide screen the song scrolls beside the controls, so its scrollbar is left of them. See style.css.
+const scroller = () => (getComputedStyle(document.documentElement).overflowY === 'hidden' ? document.body : document.documentElement);
+
 // Text size. Each song keeps its own. The song list and the edit page share one. Paper: see fitToPage.
 let zoom = 1, chordZoom = 1;
+let menuOpen = false; // on a phone. A wide screen keeps its choice in NO_BAR
 let sizing = 'both'; // what − and + change on the song page: both, text or chords
-const limit = (value, min) => Math.min(2.5, Math.max(min, Math.round((value || 1) * 10) / 10));
+const limit = (value, min) => Math.min(2.5, Math.max(min, Math.round((value || 1) * 100) / 100));
 function useSizes(text, chords = text) {
   zoom = limit(text, 0.6);
   chordZoom = limit(chords, 0.4);
@@ -71,23 +75,51 @@ function useSizes(text, chords = text) {
 }
 function setSizes(text, chords) {
   finishTyping();
-  const page = document.documentElement;
-  const place = scrollY / page.scrollHeight;
+  const page = scroller();
+  const place = page.scrollTop / page.scrollHeight;
   useSizes(text, chords);
   if (current) current.saveLook({ zoom, chords: chordZoom });
   else localStorage.setItem(ZOOM, zoom);
   fitToScreen();
-  scrollTo(0, place * page.scrollHeight); // stay near the same line
+  page.scrollTop = place * page.scrollHeight; // stay near the same line
 }
 
-// Dark mode. index.html applies the saved choice before the first paint, so a dark room gets no yellow flash.
+// Two fingers on the song change the text and the chords together. The line between the fingers stays in its place.
+let pinch = null;
+const apart = ([a, b]) => Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+app.addEventListener('touchstart', (e) => {
+  if (!current || e.touches.length !== 2 || [...e.touches].some((t) => t.target.closest('.side, .corner, .notes'))) return;
+  const [a, b] = e.touches;
+  const x = (a.clientX + b.clientX) / 2, y = (a.clientY + b.clientY) / 2, lines = '.line, .text, .section, .tab';
+  const line = document.elementFromPoint(x, y)?.closest(lines) ?? [...app.querySelectorAll(lines)].find((l) => l.getBoundingClientRect().bottom > y);
+  pinch = { apart: apart(e.touches), zoom, chordZoom, line, top: line?.getBoundingClientRect().top };
+}, { passive: true });
+app.addEventListener('touchmove', (e) => {
+  if (!pinch || e.touches.length !== 2) return;
+  e.preventDefault(); // replaces the browser zoom, which would also grow the buttons
+  // Both stop when one of them is at its limit, so chords and text keep their balance.
+  const least = Math.max(0.6 / pinch.zoom, 0.4 / pinch.chordZoom), most = 2.5 / Math.max(pinch.zoom, pinch.chordZoom);
+  const scale = Math.min(most, Math.max(least, apart(e.touches) / pinch.apart));
+  useSizes(pinch.zoom * scale, pinch.chordZoom * scale);
+  if (!app.querySelector('.line-edit')) fitToScreen();
+  if (pinch.line) scroller().scrollTop += pinch.line.getBoundingClientRect().top - pinch.top;
+}, { passive: false });
+for (const end of ['touchend', 'touchcancel']) app.addEventListener(end, () => {
+  if (pinch) current?.saveLook({ zoom, chords: chordZoom });
+  pinch = null;
+});
+
+// Dark mode. applyTheme and systemDark are in index.html, which needs them before the first paint.
 const isDark = () => 'dark' in document.documentElement.dataset;
 const MOON = '<path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z"/>';
 const SUN = '<circle cx="12" cy="12" r="4.5"/><path d="M12 1.5v3M12 19.5v3M1.5 12h3M19.5 12h3M4.6 4.6l2.1 2.1M17.3 17.3l2.1 2.1M4.6 19.4l2.1-2.1M17.3 6.7l2.1-2.1"/>';
 const SAVE = '<path d="M12 3v11M7 9.5l5 5 5-5M3.5 16v4.5h17V16" fill="none"/>';
 const OPEN = '<path d="M12 15V4M7 8.5l5-5 5 5M3.5 16v4.5h17V16" fill="none"/>';
 const PLAY = '<path d="M8 5v14l11-7z"/>', PAUSE = '<path d="M8.5 6v12M15.5 6v12" stroke-width="4"/>';
-const DOWN = '<path d="M5 9l7 7 7-7" fill="none"/>', UP = '<path d="M5 15l7-7 7 7" fill="none"/>';
+const meter = (needle) => `<path d="M2.5 17.5a9.5 9.5 0 0 1 19 0M12 17.5l${needle}" fill="none"/><circle cx="12" cy="17.5" r=".8"/>`;
+const SLOWER = meter('-3.6-3.6'), FASTER = meter('3.6-3.6'); // a speedometer, with the needle left or right
+const CONTROLS = '<g class="as-sidebar" fill="none"><rect x="2" y="3.5" width="20" height="17" rx="4"/><path d="M12.8 3.5v17"/><path d="M16.6 8.4h1.8M16.6 12h1.8" stroke-width="2"/></g>' // a wide screen has a sidebar
+  + '<g class="as-menu"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></g>';
 const setIcon = (node, icon, name) => {
   node.querySelector('svg')?.remove();
   node.insertAdjacentHTML('afterbegin', `<svg viewBox="0 0 24 24" aria-hidden="true">${icon}</svg>`);
@@ -99,16 +131,19 @@ function themeButton() {
     className: 'icon theme',
     onclick: () => {
       const dark = !isDark();
-      localStorage.setItem(DARK, dark ? '1' : '');
-      document.documentElement.toggleAttribute('data-dark', dark);
-      document.querySelector('meta[name=theme-color]').content = dark ? '#000000' : '#ffd400';
-      draw();
+      if (dark === systemDark.matches) localStorage.removeItem(DARK); // follows the system again
+      else localStorage.setItem(DARK, dark ? '1' : '0');
+      drawTheme();
     },
   });
-  const draw = () => setIcon(b, isDark() ? SUN : MOON, isDark() ? 'Light mode' : 'Dark mode'); // shows what a press gives
-  draw();
-  return b;
+  return themeIcon(b);
 }
+const themeIcon = (b) => setIcon(b, isDark() ? SUN : MOON, isDark() ? 'Light mode' : 'Dark mode'); // shows what a press gives
+function drawTheme() {
+  applyTheme();
+  document.querySelectorAll('.theme').forEach(themeIcon);
+}
+systemDark.addEventListener('change', drawTheme);
 
 const go = (hash) => { location.hash = hash; };
 const originalKey = (song, chords) => parseKey(song.key) ?? guessKey(chords);
@@ -238,7 +273,7 @@ let current = null; // { id, step(n) } while a song is open
 
 function showSong(id) {
   const song = find(id);
-  if (!song) return go('/');
+  if (!song) return location.replace('#/');
   document.title = song.title;
   const rows = readRows((onPaper && papers()[id]?.text) || song.text);
   const blocks = rows.map((row) => ({ ...toBlock(row), row }));
@@ -334,31 +369,45 @@ function showSong(id) {
       ...(chords.length ? Object.values(parts) : [el('span', { className: 'size-name' }, 'Text size')]), less, more);
   };
 
-  const play = button('play', { className: 'main', onclick: () => (scroll.on ? stopScroll() : startScroll()) });
+  const play = button('play', { className: 'main play', onclick: () => (scroll.on ? stopScroll() : startScroll()) });
   const speed = el('input', {
     type: 'range', min: 4, max: 80, value: song.speed,
-    oninput: () => { scroll.speed = +speed.value; },
-    onchange: () => { song.speed = scroll.speed = +speed.value; saveSong(song); },
+    oninput: () => { scroll.speed = +speed.value; scroll.draw(); },
+    onchange: () => { song.speed = scroll.speed = +speed.value; scroll.draw(); saveSong(song); },
   });
   const faster = (n) => { speed.value = +speed.value + n; speed.onchange(); };
 
-  // A phone can hide the bar. Then this corner keeps the scroll and the way back.
-  const hideBar = (hide) => {
+  // One button shows and hides the controls, and stays in the same place. On a phone they start hidden.
+  const menuButton = setIcon(el('button', { className: 'icon menu-button', onclick: () => {
+    if (innerWidth < 700) return setMenu(!menuOpen);
+    const glide = wordsGlide();
+    const hide = app.firstElementChild.classList.toggle('no-bar');
     localStorage.setItem(NO_BAR, hide ? '1' : '');
-    app.firstElementChild.classList.toggle('no-bar', hide);
+    if (!app.querySelector('.line-edit')) fitToScreen();
+    glide();
+  } }), CONTROLS, 'Show or hide the controls (⌘B)');
+  // The sidebar is narrow. The menu on a phone has room for a longer name.
+  const names = (short, long) => [el('span', { className: 'as-sidebar' }, short), el('span', { className: 'as-menu' }, long)];
+  const setMenu = (open) => {
+    menuOpen = open;
+    app.firstElementChild.classList.toggle('menu', open);
   };
-  const cornerPlay = el('button', { onclick: () => play.click() });
+  // These float over the song while the controls are hidden.
+  const level = el('small', {}), sideLevel = el('b', {}); // the speed, from 1 to 20
+  const cornerPlay = el('button', { className: 'play', onclick: () => play.click() }, level);
   const corner = el('div', { className: 'corner' },
+    themeButton(),
     el('div', { className: 'joined' },
-      el('button', { className: 'while-scrolling', 'aria-label': 'Slower', onclick: () => faster(-4) }, '−'),
+      setIcon(el('button', { onclick: () => faster(-4) }), SLOWER, 'Slower'),
       cornerPlay,
-      el('button', { className: 'while-scrolling', 'aria-label': 'Faster', onclick: () => faster(4) }, '+')),
-    el('div', { className: 'joined' }, setIcon(el('button', { className: 'icon', onclick: () => hideBar(false) }), UP, 'Show bar')));
+      setIcon(el('button', { onclick: () => faster(4) }), FASTER, 'Faster')),
+    setIcon(el('button', { className: 'icon open-bar', onclick: () => { menuButton.focus({ preventScroll: true }); menuButton.click(); } }), CONTROLS, 'Show the controls (⌘B)'),
+    menuButton);
   scroll.speed = song.speed;
   scroll.draw = () => {
     play.textContent = scroll.on ? 'Pause' : 'Scroll';
     setIcon(cornerPlay, scroll.on ? PAUSE : PLAY, play.textContent);
-    corner.classList.toggle('scrolling', scroll.on);
+    level.textContent = sideLevel.textContent = Math.round(speed.value / 4);
   };
   scroll.draw();
 
@@ -366,7 +415,7 @@ function showSong(id) {
   const notesLabel = () => (song.notes ? 'Notes •' : 'Notes');
   const notesButton = button('notes', {
     'aria-expanded': notesOpen, 'aria-pressed': notesOpen,
-    onclick: () => { localStorage.setItem(NOTES, notesOpen ? '' : '1'); showSong(id); app.querySelector('.notes')?.focus({ preventScroll: true }); },
+    onclick: () => { menuOpen = false; localStorage.setItem(NOTES, notesOpen ? '' : '1'); showSong(id); app.querySelector('.notes')?.focus({ preventScroll: innerWidth >= 700 }); }, // on a phone, the notes are above the song
   }, notesLabel());
   const notes = notesOpen && el('textarea', {
     className: 'notes', rows: 3, value: song.notes, placeholder: 'Notes for this song', 'aria-label': 'Notes',
@@ -375,7 +424,7 @@ function showSong(id) {
   });
 
   useSizes(song.look.zoom, song.look.chords);
-  const y = scrollY;
+  const y = scroller().scrollTop;
   const oldFit = app.querySelector('.sheet')?.style.cssText;
   const { columns: inColumns, sections } = song.look;
   const startsSection = (b) => b.type === 'section' || !!b.words?.flat().some((p) => p.piece?.label);
@@ -401,14 +450,15 @@ function showSong(id) {
     node.style.setProperty('--gap', group.length - end); // empty lines below. A margin disappears at the top of a new column or page
     return node;
   };
-  app.replaceChildren(el('div', { className: `song ${localStorage.getItem(NO_BAR) ? 'no-bar' : ''} ${sections ? '' : 'no-sections'} ${inColumns ? 'columns' : ''}` },
+  app.replaceChildren(el('div', { className: `song ${localStorage.getItem(NO_BAR) ? 'no-bar' : ''} ${menuOpen ? 'menu' : ''} ${sections ? '' : 'no-sections'} ${inColumns ? 'columns' : ''}` },
     el('header', { className: 'head' },
       el('h1', {}, song.title),
       song.artist && el('p', { className: 'artist' }, song.artist)),
     el('div', {
       className: 'sheet',
-      onpointerdown: (e) => { aimed = e.target.closest('.line-edit') ? null : sheet.aim(e.clientX, e.clientY); },
+      onpointerdown: (e) => { aimed = menuOpen ? null : e.target.closest('.line-edit') ? null : sheet.aim(e.clientX, e.clientY); },
       onclick: (e) => {
+        if (menuOpen) return setMenu(false); // a tap beside the menu only closes it
         if (scroll.on) return stopScroll();
         if (aimed && !e.target.closest('.line-edit') && getSelection().isCollapsed) sheet.openRow(aimed);
       },
@@ -418,7 +468,7 @@ function showSong(id) {
       ...groups.map(groupNode)),
     notes,
     el('aside', { className: 'side', 'aria-label': 'Controls' },
-      el('div', { className: 'joined home' }, button('back', { onclick: () => go('/') }, 'Songs'), themeButton()),
+      el('div', { className: 'joined home' }, button('back', { onclick: () => go('/') }, 'Back'), themeButton()),
       chords.length > 0 && el('div', { className: 'key' },
         el('output', { className: 'now', 'aria-label': 'Key and semitones' }, keyName(key), el('small', {}, semitones)),
         el('div', { className: 'joined' },
@@ -426,16 +476,15 @@ function showSong(id) {
           button('up', { 'aria-label': 'One semitone up', onclick: () => current.step(1) }, '+'))),
       notesButton,
       sizeControl(),
-      hasSections && button('sections', { 'aria-pressed': sections, onclick: () => setLook({ sections: !sections }) }, 'Sections'),
-      button('undo', { onclick: undo, disabled: !undos.length }, 'Undo'),
+      hasSections && button('sections', { 'aria-pressed': sections, onclick: () => setLook({ sections: !sections }) }, ...names('Sections', 'Show section title')),
+      button('undo', { onclick: undo, disabled: !undos.length }, ...names('Undo', 'Undo changes')),
       el('div', { className: 'joined' },
         button('print', { onclick: openPrint }, 'Print'),
-        button('edit', { onclick: () => go(`/edit/${id}`) }, 'Edit')),
+        button('edit', { onclick: () => go(`/edit/${id}`) }, ...names('Edit', 'Edit raw texts'))),
       // Columns show the whole song, so they need no Scroll. See .auto-scroll in style.css.
       el('div', { className: 'reading' },
-        el('div', { className: 'auto-scroll' }, el('label', { className: 'speed' }, 'Speed', speed), play),
-        button('columns', { className: 'wide-only', 'aria-pressed': inColumns, onclick: () => { stopScroll(); setLook({ columns: !inColumns }); } }, 'Columns')),
-      setIcon(el('button', { className: 'icon hide-bar', onclick: () => hideBar(true) }), DOWN, 'Hide bar')),
+        el('div', { className: 'auto-scroll' }, el('label', { className: 'speed' }, 'Speed ', sideLevel, speed), play),
+        button('columns', { className: 'wide-only', 'aria-pressed': inColumns, onclick: () => { stopScroll(); setLook({ columns: !inColumns }); } }, 'Columns'))),
     corner));
   const editor = {
     rows, el,
@@ -459,7 +508,7 @@ function showSong(id) {
   });
   // Behind the print panel, the page keeps its old size until the panel closes.
   if (printPanel.open) app.querySelector('.sheet').style.cssText = oldFit; else fitToScreen();
-  scrollTo(0, y);
+  scroller().scrollTop = y;
 }
 
 // With Columns on: the largest text, up to the normal size, that shows the whole song without scrolling.
@@ -475,6 +524,31 @@ function largestOk(min, max, step, ok) {
   return low < 0 ? 0 : min + low * step;
 }
 
+// Call this before a change of the layout, and the result after it. Each word then moves from its old place and size to the new one.
+function wordsGlide() {
+  const sheet = app.querySelector('.sheet');
+  const nodes = [...sheet.querySelectorAll('.word, .text, .section, .tab')];
+  const measure = () => nodes.map((n) => n.getBoundingClientRect());
+  const onScreen = (box) => box.bottom > 0 && box.top < innerHeight;
+  const old = measure(); // in the middle of a motion, this is where the words are now
+  return () => {
+    sheet.getAnimations({ subtree: true }).forEach((motion) => motion.cancel());
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const now = measure();
+    // One size for all, and words keep their lower edge, so a line stays straight on its way.
+    const sample = nodes.findIndex((n, i) => n.matches('.word') && now[i].height && onScreen(now[i]));
+    const size = sample < 0 ? 1 : old[sample].height / now[sample].height;
+    nodes.forEach((node, i) => {
+      const from = old[i], to = now[i], edge = node.matches('.word') ? 'bottom' : 'top';
+      if (!onScreen(from) && !onScreen(to)) return;
+      const x = from.left - to.left, y = from[edge] - to[edge];
+      if (Math.abs(x) + Math.abs(y) < 0.5 && Math.abs(size - 1) < 0.002) return;
+      node.animate({ transformOrigin: [`left ${edge}`, `left ${edge}`], transform: [`translate(${x}px, ${y}px) scale(${size})`, 'none'] },
+        { duration: 300, easing: 'cubic-bezier(.2, .8, .2, 1)' });
+    });
+  };
+}
+
 function fitToScreen() {
   const sheet = app.querySelector('.columns .sheet');
   if (!sheet || innerWidth < 700) return;
@@ -483,7 +557,7 @@ function fitToScreen() {
   style.removeProperty('--screen-size');
   style.setProperty('--chords', 1); // find the size as if both buttons were untouched
   const chosen = parseFloat(getComputedStyle(sheet).fontSize) / zoom;
-  const height = innerHeight - (sheet.getBoundingClientRect().top + scrollY) - (app.querySelector('.notes')?.offsetHeight ?? 0) - 16;
+  const height = innerHeight - (sheet.getBoundingClientRect().top + scroller().scrollTop) - (app.querySelector('.notes')?.offsetHeight ?? 0) - 16;
   const most = Math.max(1, Math.min(5, Math.floor(sheet.clientWidth / NARROWEST)));
   const fits = (size, count) => {
     style.setProperty('--screen-size', `${size}px`);
@@ -518,14 +592,14 @@ const scroll = { on: false, speed: 18, draw: null };
 function startScroll() {
   scroll.on = true;
   scroll.draw();
-  let y = scrollY, last = performance.now();
+  let y = scroller().scrollTop, last = performance.now();
   const frame = (now) => {
     if (!scroll.on) return;
-    if (Math.abs(scrollY - y) > 3) y = scrollY; // the user moved the page by hand
+    if (Math.abs(scroller().scrollTop - y) > 3) y = scroller().scrollTop; // the user moved the page by hand
     y += scroll.speed * Math.min(now - last, 100) / 1000;
     last = now;
-    scrollTo(0, y);
-    if (y >= document.documentElement.scrollHeight - innerHeight) stopScroll();
+    scroller().scrollTop = y;
+    if (y >= scroller().scrollHeight - scroller().clientHeight) stopScroll();
     else requestAnimationFrame(frame);
   };
   requestAnimationFrame(frame);
@@ -575,11 +649,11 @@ function fitToPage() {
   const css = document.getElementById('print-css');
   const root = document.documentElement.style;
   const page = app.firstElementChild;
-  const y = scrollY;
+  const y = scroller().scrollTop;
   document.getElementById('print-page').textContent = `@page { size: ${paper.width}mm ${paper.height}mm; }`;
   root.setProperty('--whole', options.wholeSections ? 'avoid' : 'auto');
   root.setProperty('--chord-size', options.chordSize); // before the measuring, so larger chords still fit the page
-  css.media = 'all'; // measure with the paper styles, before the browser can draw them
+  css.sheet.media.mediaText = 'all'; // measure with the paper styles, before the browser can draw them
   document.body.style.width = `${paper.width - 2 * MARGIN}mm`;
 
   const maxHeight = (paper.height - 2 * MARGIN - SPARE) * MM;
@@ -636,8 +710,8 @@ function fitToPage() {
   }
 
   document.body.style.width = '';
-  css.media = 'print';
-  scrollTo(0, y);
+  css.sheet.media.mediaText = 'print';
+  scroller().scrollTop = y;
   return { size, columns, onePage };
 }
 addEventListener('beforeprint', fitToPage); // also covers Print in the browser menu
@@ -879,7 +953,7 @@ let unsavedEdit = () => false;
 
 function showEdit(id) {
   const old = find(id);
-  if (!old && id !== 'new') return go('/');
+  if (!old && id !== 'new') return location.replace('#/');
   const song = old ?? { id: crypto.randomUUID(), title: '', artist: '', text: '', notes: '', key: '', shift: 0, speed: 18, look: readLook() };
   document.title = old ? `Edit ${song.title}` : 'Add song';
 
@@ -904,7 +978,9 @@ function showEdit(id) {
   text.oninput = updateGuess;
   updateGuess();
 
-  const back = () => go(old ? `/song/${id}` : '/');
+  // Leaves no second copy of a page in the history, so one swipe back always goes one page back.
+  const cameFrom = before || '#/';
+  const leave = (to) => (cameFrom === to ? history.back() : location.replace(to));
   unsavedEdit = () => title.value !== song.title || artist.value !== song.artist || text.value !== shownText || key.value !== song.key;
 
   const save = () => {
@@ -912,7 +988,7 @@ function showEdit(id) {
     if (!title.value.trim()) { say('Give the song a title'); return title.focus(); }
     if (!saveSong({ ...song, title: title.value.trim(), artist: artist.value.trim(), text: toSong(text.value), key: key.value })) return;
     unsavedEdit = () => false;
-    location.replace(`#/song/${song.id}`);
+    leave(`#/song/${song.id}`);
   };
   const remove = () => {
     if (!confirm(`Delete "${song.title}"? You cannot undo this.`)) return;
@@ -921,12 +997,12 @@ function showEdit(id) {
     if (!store([...songs.filter((s) => s.id !== id),
       { ...song, title: '', artist: '', text: '', notes: '', key: '', deleted: true, updatedAt: Date.now() }], true)) return;
     unsavedEdit = () => false;
-    go('/');
+    leave('#/');
   };
 
   app.replaceChildren(el('div', { className: 'edit' },
     el('div', { className: 'bar' },
-      el('button', { onclick: back }, 'Cancel'),
+      el('button', { onclick: () => leave(old ? `#/song/${id}` : '#/') }, 'Cancel'),
       old && el('button', { onclick: remove }, 'Delete'),
       el('button', { className: 'main push', onclick: save }, 'Save')),
     el('div', { className: 'fields' },
@@ -940,6 +1016,7 @@ function showEdit(id) {
 // ---------- Pages ----------
 
 let shown = null;
+let before = ''; // the page before this one
 function route() {
   if (location.hash === shown) return;
   if (unsavedEdit() && !confirm('Leave without saving your changes?')) {
@@ -947,20 +1024,23 @@ function route() {
     return;
   }
   unsavedEdit = () => false;
+  before = shown;
   shown = location.hash;
+  finishPrintJobs(); // while the song is still open
   printPanel.close();
   stopScroll();
   document.activeElement?.blur();
   current = null;
   onPaper = false;
   sizing = 'both';
+  menuOpen = false;
   undos = [];
   useSizes(+localStorage.getItem(ZOOM));
   const [, page, id] = location.hash.split('/');
   if (page === 'song') showSong(id);
   else if (page === 'edit') showEdit(id);
   else showList();
-  scrollTo(0, 0);
+  scroller().scrollTop = 0;
   if (current) keepAwake();
   else wakeLock?.release();
 }
@@ -984,6 +1064,9 @@ addEventListener('keydown', (e) => {
   if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'p') {
     e.preventDefault();
     if (printPanel.open) printNow(); else openPrint();
+  } else if (!printPanel.open && (e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'b') {
+    e.preventDefault();
+    app.querySelector('.menu-button').click();
   } else if (printPanel.open || e.target.closest('textarea')) {
     return; // a space typed in a note must not start the scroll
   } else if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === 'z' && !e.target.closest('input[aria-label]')) {
@@ -994,10 +1077,27 @@ addEventListener('keydown', (e) => {
     current.step(e.key === 'ArrowUp' ? 1 : -1);
   } else if (e.key === ' ' && !e.target.closest('button, input')) {
     e.preventDefault();
-    if (scroll.on) stopScroll(); else if (app.querySelector('[data-focus=play]')?.offsetParent) startScroll();
+    if (scroll.on) stopScroll(); else if ([...app.querySelectorAll('.play')].some((b) => b.getClientRects().length)) startScroll();
+  } else if (scroller() === document.body && !e.metaKey && !e.ctrlKey && !e.altKey && !e.target.closest('input')) {
+    // The browser sends these keys to the window, but here the song scrolls. Page pedals use them too.
+    const page = document.body, screen = page.clientHeight * 0.875;
+    const by = { PageDown: screen, PageUp: -screen, ArrowDown: 40, ArrowUp: -40, End: page.scrollHeight, Home: -page.scrollHeight }[e.key];
+    if (!by) return;
+    e.preventDefault();
+    page.scrollTop += by; // no smooth motion: a second quick press would cut the first one short
   }
 });
+addEventListener('wheel', (e) => { // the wheel over the controls scrolls the song too
+  const side = e.target.closest?.('.side');
+  if (side && side.scrollHeight <= side.clientHeight && !e.ctrlKey && scroller() === document.body) document.body.scrollTop += e.deltaY;
+}, { passive: true });
 
+// A link can open a song directly. Then the song list goes before it, so a swipe back has a place to go.
+if (history.length === 1 && location.hash.length > 2) {
+  const { hash } = location;
+  history.replaceState(null, '', '#/');
+  history.pushState(null, '', hash);
+}
 route();
 navigator.storage?.persist?.();
 navigator.serviceWorker?.register('sw.js');

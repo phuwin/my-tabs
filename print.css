@@ -3,6 +3,7 @@
 @page { margin: 10mm; } /* app.js adds A4, portrait or landscape */
 :root, :root[data-dark] { color-scheme: light; }
 html, body { background: #fff; color: #000; }
+html:has(#app .side), body:has(#app .side) { height: auto; margin: 0; overflow: visible; } /* all pages, not one screen */
 body { font-size: var(--size, 11pt); padding: 0; }
 .bar, .side, .corner, .notes, #status, dialog { display: none !important; }
 .song { padding: 0; }

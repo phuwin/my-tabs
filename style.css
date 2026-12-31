@@ -1,21 +1,28 @@
 /* Sunlight: black on yellow, so the song is easy to read in a bright room or outdoors. */
 :root {
-  --ground: #ffd400;
-  --field: #ffe766;
+  --ground: #f3cf4b;
+  --field: #f9e38c;
   --ink: #000;
   --soft: #4d3f00;
   --focus: #0033cc;
   --narrow: 'Avenir Next Condensed', 'Roboto Condensed', 'Arial Narrow', sans-serif;
+  --block: #e2b431; /* the controls of a song. Too close to the ground to show an edge alone, so each has an outline */
+  --block-hover: #d3a320;
+  --round: 8px; /* one curve for buttons, boxes and fields */
   --edge: max(clamp(18px, 3vw, 40px), env(safe-area-inset-left));
-  --side: calc(172px + env(safe-area-inset-right));
+  --bar: calc(172px + env(safe-area-inset-right));
+  --slide: transform .3s cubic-bezier(.2, .8, .2, 1), visibility .3s; /* the controls come from the right edge */
+  --side: var(--bar); /* 0 while the controls are hidden */
   color-scheme: light;
 }
 /* Dark mode: the same two colors, swapped */
 :root[data-dark] {
   --ground: #000;
   --field: #2b2400;
-  --ink: #ffd400;
+  --ink: #f3cf4b;
   --soft: #cdb045;
+  --block: #332b0c;
+  --block-hover: #4a3e12;
   --focus: #8fc1ff;
   color-scheme: dark;
 }
@@ -30,10 +37,11 @@ h1, h2, p { margin: 0; }
 button, select, input, textarea { font: inherit; color: inherit; }
 button, .file, .check, legend { -webkit-user-select: none; user-select: none; }
 button, .file {
-  min-height: 44px; padding: 8px 16px; border: 2px solid var(--ink); border-radius: 0;
+  min-height: 44px; padding: 8px 16px; border: 2px solid var(--ink); border-radius: var(--round);
   background: none; cursor: pointer; touch-action: manipulation; font-weight: 600;
 }
-@media (hover: hover) { button:not(.main, [aria-pressed=true], .page-buttons *):hover, .file:hover { background: var(--field); } }
+@media (hover: hover) { button:not(.main, [aria-pressed=true], .page-buttons *):hover, .file:hover { background: var(--field); }
+  :is(.side, .corner) button:not(.main, [aria-pressed=true]):hover { background: var(--block-hover); } }
 button.main { background: var(--ink); color: var(--ground); border-color: var(--ink); }
 :focus-visible, .file:focus-within { outline: 3px solid var(--focus); outline-offset: 2px; }
 .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 32px var(--edge) 18px; }
@@ -44,7 +52,7 @@ button.icon, .file.icon { display: inline-flex; align-items: center; justify-con
 .check input { width: 22px; height: 22px; margin: 0; accent-color: var(--ink); }
 .note { color: var(--soft); font-size: 16px; }
 .file input { position: absolute; opacity: 0; width: 1px; height: 1px; }
-.file { display: inline-flex; align-items: center; }
+.file { display: inline-flex; align-items: center; position: relative; overflow: hidden; } /* Safari draws the hidden file field wider than its 1px */
 button:disabled { opacity: .4; cursor: default; }
 
 /* All songs */
@@ -68,6 +76,7 @@ button:disabled { opacity: .4; cursor: default; }
 .head h1 { font: 900 calc(var(--zoom, 1) * clamp(34px, 5.6vw, 72px))/.98 'Avenir Next', Roboto, sans-serif; letter-spacing: -.02em; overflow-wrap: anywhere; }
 .artist { color: var(--soft); font-size: calc(var(--zoom, 1) * 21px); margin-top: 6px; }
 
+.song { touch-action: pan-x pan-y; } /* a pinch changes the text size, see app.js */
 .sheet { padding: 0 var(--edge) 60vh; font-size: calc(var(--zoom, 1) * clamp(19px, 2.3vw, 29px)); font-weight: 600; }
 .line { display: flex; flex-wrap: wrap; align-items: flex-end; margin-bottom: .55em; }
 .word { display: flex; }
@@ -105,85 +114,129 @@ button:disabled { opacity: .4; cursor: default; }
 
 /* Controls: a column on the right, for the thumb of the hand that holds the tablet */
 .side {
-  position: fixed; inset: 0 0 0 auto; width: var(--side); overflow-y: auto;
-  display: flex; flex-direction: column; gap: 10px; background: var(--ground); border-left: 4px solid var(--ink);
+  position: fixed; inset: 0 0 0 auto; width: var(--bar); overflow-y: auto; transition: var(--slide);
+  display: flex; flex-direction: column; gap: 10px; background: var(--ground);
   padding: calc(12px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)) 12px;
 }
 .side > * { flex: none; }
 .side button { font-weight: 800; padding: 6px; }
-.now { display: flex; align-items: baseline; justify-content: center; gap: 8px; font: 900 44px/1 'Avenir Next', Roboto, sans-serif; margin-bottom: 6px; }
+:is(.side, .corner) button:not(.main) { background: var(--block); }
+.side button:disabled { opacity: 1; color: var(--soft); border-color: var(--soft); border-style: dashed; }
+.now { display: flex; align-items: baseline; justify-content: center; gap: 8px; font: 900 44px/1 'Avenir Next', Roboto, sans-serif; padding: 10px 0 6px; background: var(--block); }
+.key { border-radius: var(--round); overflow: hidden; background: var(--ink); border: 2px solid var(--ink); } /* the key above its − and +, as a chord above its word */
+.key .joined { border: 0; border-radius: 0; padding-top: 2px; }
 .now small { font-size: 20px; font-weight: 600; }
-/* Joined buttons share one line. The line is the black ground, seen through a 2px gap. */
-.joined { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; background: var(--ink); border: 2px solid var(--ink); }
-.joined button, .joined .file { border: 0; background: var(--ground); min-width: 0; }
+/* Joined buttons share one line. The line is the ground of the box, seen through a 2px gap. */
+.joined { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; background: var(--ink); border: 2px solid var(--ink); border-radius: var(--round); overflow: hidden; }
+.joined button, .joined .file { border: 0; border-radius: 0; background: var(--ground); min-width: 0; }
+.joined button, .joined .file { min-height: 40px; } /* 44px with the border, the same as one button */
+.side .joined button, .side .sizes button { min-height: 40px; }
 .joined button:focus-visible, .joined .file:focus-within { outline-offset: -3px; }
 .joined .main { background: var(--ink); color: var(--ground); }
-.corner, .side .hide-bar { display: none; }
+/* The floating buttons. The menu button is always there. The others show while the controls are hidden. */
+.corner { display: contents; }
+.corner > * { position: fixed; z-index: 1; box-shadow: 0 0 0 5px var(--ground); border-radius: var(--round); } /* the ring keeps the words of the song away */
+.corner .icon { width: 44px; height: 44px; padding: 0; }
+.corner .joined, .corner .open-bar { transition: var(--slide); right: calc(12px + env(safe-area-inset-right)); bottom: calc(12px + env(safe-area-inset-bottom)); }
+.corner .joined { display: flex; right: calc(74px + env(safe-area-inset-right)); } /* a space, then the round button */
+.corner .open-bar { width: 52px; height: 52px; }
+.corner .joined button { width: 48px; height: 48px; padding: 0; font-size: 24px; font-weight: 800; display: inline-flex; align-items: center; justify-content: center; }
+.corner .joined svg { width: 26px; height: 26px; fill: currentColor; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.menu-button .as-sidebar { transform: scale(1.08); transform-origin: center; }
+.corner .play { flex-direction: column; gap: 1px; }
+.corner .play svg { width: 20px; height: 20px; }
+.corner .play small { font-size: 14px; line-height: 1; }
+@media screen and (min-width: 700px) {
+  .as-menu { display: none; }
+  :root:has(#app .no-bar) { --side: 0px; }
+  .no-bar .side { transform: translateX(100%); visibility: hidden; }
+  .corner .theme, .columns .corner :is(.joined, .open-bar) { display: none; }
+  .song:not(.no-bar) .corner :is(.joined, .open-bar) { visibility: hidden; transform: translateX(calc(100% + 80px)); }
+  .home { margin-right: 52px; } /* the menu button is beside it */
+  .corner .menu-button { top: calc(12px + env(safe-area-inset-top)); right: calc(12px + env(safe-area-inset-right)); }
+  .no-bar .head { padding-right: 72px; } /* room for that button */
+}
 .key .joined button { font-size: 26px; line-height: 1; }
-.side [aria-pressed=true] { background: var(--ink); color: var(--ground); }
+.side button[aria-pressed=true]:not(.main) { background: var(--ink); color: var(--ground); }
 /* The chord sits above its word, as in the song. Black parts are the ones that − and + change. */
-.sizes { display: grid; grid-template-columns: 1fr 1fr; gap: 0 2px; background: var(--ink); border: 2px solid var(--ink); }
-.sizes button { border: 0; background: var(--ground); min-width: 0; font-size: 26px; line-height: 1; }
+.sizes { display: grid; grid-template-columns: 1fr 1fr; gap: 0 2px; background: var(--ink); border: 2px solid var(--ink); border-radius: var(--round); overflow: hidden; }
+.sizes button { border: 0; border-radius: 0; min-width: 0; font-size: 26px; line-height: 1; }
 .sizes button:focus-visible { outline-offset: -3px; }
+.side .sizes .part-size { min-height: 0; }
 .sizes .part-size {
-  grid-column: 1 / -1; display: grid; grid-template-columns: 58px 1fr; align-items: baseline; text-align: left;
-  min-height: 0; height: 38px; padding: 0 4px 0 8px; font-size: 14px; font-weight: 600; line-height: 38px; overflow: hidden;
+  grid-column: 1 / -1; display: grid; grid-template-columns: 62px 1fr; align-items: baseline; text-align: left;
+  min-height: 0; height: 38px; padding: 0 4px 0 8px; font-size: 16px; font-weight: 600; line-height: 38px; overflow: hidden;
 }
 .sizes .chords-size { padding-top: 5px; } /* the chord sits close to its word */
 .sizes .text-size { margin-bottom: 2px; }
 .part-size b { font-weight: 600; font-size: calc(19px * clamp(.7, var(--zoom, 1), 1.5)); white-space: nowrap; }
 .chords-size b { font-weight: 900; font-size: calc(21px * clamp(.6, var(--zoom, 1) * var(--chords, 1), 1.5)); }
-.size-name { grid-column: 1 / -1; background: var(--ground); padding: 4px 8px; font-size: 14px; font-weight: 600; }
-.home { grid-template-columns: 1fr .7fr; }
+.size-name { grid-column: 1 / -1; background: var(--block); padding: 4px 8px; font-size: 16px; font-weight: 600; }
+.home { grid-template-columns: 1.2fr 1fr; }
+.side .home button { padding: 2px; font-size: 16px; }
 .reading { margin-top: auto; }
 .reading, .auto-scroll { display: grid; gap: 10px; }
 @media (min-width: 700px) { .columns .auto-scroll { display: none; } }
 .speed { font-weight: 600; font-size: 16px; }
+.speed b { font-weight: 900; font-size: 20px; margin-left: 4px; font-variant-numeric: tabular-nums; }
 .speed input { display: block; width: 100%; height: 32px; margin: 0; accent-color: var(--ink); }
 .notes {
   position: fixed; left: 0; right: var(--side); bottom: 0; width: auto; padding: 12px var(--edge); resize: none; height: 116px;
   color: var(--ink); background: var(--field); border: 0; border-top: 4px solid var(--ink); border-radius: 0; font-size: 19px;
 }
-@media (min-width: 700px) { .song { padding-right: var(--side); } }
+@media screen and (min-width: 700px) { /* the song scrolls, not the window. The preview has no #app */
+  html:has(#app .side) { overflow: hidden; }
+  body:has(#app .side) { height: 100dvh; margin-right: var(--side); overflow: hidden auto; }
+}
 @media (min-width: 700px) and (max-height: 760px) { /* a short screen, such as a small tablet on its side */
   .side { gap: 6px; }
   .side button { min-height: 36px; }
+  .side .joined button, .side .sizes button { min-height: 32px; }
   .sizes .part-size { height: 32px; line-height: 32px; min-height: 0; }
   .reading, .auto-scroll { gap: 6px; }
 }
 @media (max-width: 699px) {
-  .side { inset: auto 0 0; width: auto; max-height: 45dvh; flex-flow: row wrap; align-items: end; border: 0; border-top: 4px solid var(--ink); gap: 8px; padding: 10px 10px calc(10px + env(safe-area-inset-bottom)); }
-  .side > * { flex: 1 1 28%; }
-  .now { font-size: 28px; margin: 0 0 4px; }
-  .side .sizes { flex-basis: 100%; grid-template-columns: 2fr 1fr 1fr; }
-  .sizes .part-size, .size-name { grid-column: 1; }
-  .sizes .text-size { margin: 0; }
-  .sizes > :nth-last-child(-n+2) { grid-row: 1 / span 2; }
-  .sizes > :nth-last-child(2) { grid-column: 2; }
-  .sizes > :last-child { grid-column: 3; }
-  .side .reading { margin: 0; flex: 1 1 70%; }
-  .side .hide-bar { display: inline-flex; flex: 0 0 52px; margin-left: auto; }
-  .no-bar .side { display: none; }
-  .no-bar .corner {
-    position: fixed; display: flex; gap: 8px;
-    right: calc(12px + env(safe-area-inset-right)); bottom: calc(12px + env(safe-area-inset-bottom));
+  /* The song fills the screen. The menu is a list above its button. A pinch changes the sizes, so they are not in it. */
+  .side {
+    visibility: hidden; transform: translateX(calc(100% + 20px));
+    inset: auto calc(10px + env(safe-area-inset-right)) calc(70px + env(safe-area-inset-bottom)) auto;
+    width: min(270px, 100vw - 20px); max-height: calc(100dvh - 140px); padding: 0; gap: 2px; background: var(--ink); border: 2px solid var(--ink); border-radius: var(--round); box-shadow: 0 0 0 5px var(--ground);
   }
-  .corner .joined { display: flex; }
-  .corner button { width: 52px; height: 52px; padding: 0; font-size: 24px; display: inline-flex; align-items: center; justify-content: center; }
-  .corner svg { width: 26px; height: 26px; fill: currentColor; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
-  .corner:not(.scrolling) .while-scrolling { display: none; }
-  .auto-scroll { grid-template-columns: 1fr 2fr; align-items: end; }
-  .notes { position: static; display: block; width: 100%; border-bottom: 4px solid var(--ink); margin-bottom: 20px; }
+  .menu .side { visibility: visible; transform: none; }
+  .menu .corner .joined { visibility: hidden; transform: translateX(calc(100% + 80px)); }
+  .side .home, .reading, .side .sizes, .side [data-focus=print] { display: none; }
+  .joined:has(> [data-focus=print]) { display: contents; }
+  .side :is([data-focus=edit], [data-focus=notes], [data-focus=sections], [data-focus=undo]) {
+    flex: none; min-height: 52px; padding: 0 16px; border: 0; border-radius: 0; background: var(--block); font-size: 18px; text-align: left;
+  }
+  .side [data-focus=sections][aria-pressed=true]::after { content: '✓'; float: right; }
+  .side button[data-focus=sections][aria-pressed=true]:not(.main) { color: var(--ink); background: var(--block); }
+  .side [data-focus=undo]:disabled { opacity: 1; color: var(--soft); }
+  .side .joined [data-focus=edit] { order: -1; min-height: 52px; }
+  .key { order: 2; display: grid; border: 0; border-radius: 0; grid-template-columns: 1fr 1.4fr 1fr; gap: 2px; }
+  .key .joined { display: contents; }
+  .key .joined button { min-height: 56px; }
+  .key [data-focus=down] { order: -1; }
+  .now { align-items: center; padding: 0; background: var(--block); font-size: 26px; }
+  .now small { font-size: 16px; }
+  .corner .menu-button { width: 52px; height: 52px; right: calc(10px + env(safe-area-inset-right)); bottom: calc(10px + env(safe-area-inset-bottom)); }
+  .menu .corner .menu-button:not(.main) { background: var(--ink); color: var(--ground); }
+  .corner .joined { right: calc(70px + env(safe-area-inset-right)); bottom: calc(10px + env(safe-area-inset-bottom)); }
+  .corner .theme { top: calc(10px + env(safe-area-inset-top)); right: calc(10px + env(safe-area-inset-right)); }
+  .head { padding-right: 64px; } /* room for that button. print.css takes it away */
+  #app > .song { display: flex; flex-direction: column; } /* not in the print preview, which starts as a narrow frame */
+  .head { order: -2; }
+  .notes { order: -1; position: static; flex: none; width: 100%; border-bottom: 4px solid var(--ink); margin-bottom: 20px; }
+  .as-sidebar, .corner .open-bar { display: none; }
 }
-
 /* Print panel */
 #print-panel {
   width: min(1100px, 94vw); height: min(820px, 92dvh); max-width: none; max-height: none; padding: 0;
-  color: var(--ink); background: var(--ground); border: 2px solid var(--ink); border-radius: 0;
+  color: var(--ink); background: var(--ground); border: 2px solid var(--ink); border-radius: var(--round);
 }
 #print-panel[open] { display: grid; grid-template-columns: 1fr 290px; }
 #print-panel::backdrop { background: rgb(0 0 0 / .6); }
-.preview { background: #000; margin: 20px; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.preview { background: #000; border-radius: var(--round); margin: 20px; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .stage { flex: 1; min-height: 0; display: grid; place-items: center; overflow: hidden; }
 .gallery { flex: none; overflow-x: auto; padding: 14px; border-top: 1px solid #555; }
 .gallery[hidden] { display: none; }
@@ -192,7 +245,7 @@ button:disabled { opacity: .4; cursor: default; }
   position: absolute; top: 0; height: 120px; min-height: 0; padding: 4px 6px; border: 0; border-radius: 0;
   display: flex; align-items: flex-end; justify-content: flex-end; color: #000; font-size: 15px; outline-offset: 0;
 }
-.page-buttons [aria-pressed=true] { box-shadow: 0 0 0 4px #ffd400; }
+.page-buttons [aria-pressed=true] { box-shadow: 0 0 0 4px #f3cf4b; }
 .paper-edit { flex: none; display: flex; align-items: center; gap: 8px; padding: 8px 12px; color: #fff; border-top: 1px solid #555; }
 .paper-edit p { flex: 1; margin: 0; font-size: 16px; line-height: 1.25; }
 .paper-edit button { min-height: 40px; padding: 4px 14px; color: #fff; background: #000; border-color: #fff; }
@@ -230,7 +283,7 @@ button:disabled { opacity: .4; cursor: default; }
 .edit label { display: grid; gap: 4px; color: var(--soft); font-size: 16px; }
 .edit .title { flex: 1 1 280px; }
 .edit input, .edit select, .edit textarea {
-  color: var(--ink); background: var(--field); border: 2px solid var(--ink); border-radius: 0;
+  color: var(--ink); background: var(--field); border: 2px solid var(--ink); border-radius: var(--round);
   padding: 10px 12px; font-size: 18px; min-height: 48px; width: 100%;
 }
 .edit .body { flex: 1; display: flex; flex-direction: column; padding: 0 var(--edge) 24px; }
@@ -249,6 +302,7 @@ button:disabled { opacity: .4; cursor: default; }
 
 #status {
   position: fixed; top: calc(12px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%);
-  background: var(--ink); color: var(--ground); padding: 10px 18px; border-radius: 4px; font-weight: 600; z-index: 2;
+  background: var(--ink); color: var(--ground); padding: 10px 18px; border-radius: var(--round); font-weight: 600; z-index: 2;
 }
 #status:empty { display: none; }
+@media (prefers-reduced-motion: reduce) { :root { --slide: none; } }
